@@ -31,15 +31,26 @@ class TTLCache:
                 self._misses += 1
                 return None
 
-            # Check if expired
+            # Check if expired (keep entry in dict so get_stale can still rescue offline/quota failures)
             if time.time() > entry["expires_at"]:
-                del self._cache[key]
                 self._misses += 1
                 return None
 
             # Refresh access timestamp (LRU)
             entry["last_accessed"] = time.time()
             self._hits += 1
+            return entry["value"]
+
+    def get_stale(self, key: str) -> Optional[Any]:
+        """
+        Retrieve value from cache even if its TTL has expired.
+        Used for graceful degradation when upstream APIs are rate-limited or unreachable.
+        """
+        with self._lock:
+            entry = self._cache.get(key)
+            if not entry:
+                return None
+            entry["last_accessed"] = time.time()
             return entry["value"]
 
     def set(self, key: str, value: Any, ttl: Optional[int] = None) -> None:
@@ -68,17 +79,15 @@ class TTLCache:
     def stats(self) -> Dict[str, Any]:
         """Return cache health metrics and hit ratios."""
         with self._lock:
-            # Purge expired keys for accurate count
             now = time.time()
-            expired = [k for k, v in self._cache.items() if now > v["expires_at"]]
-            for k in expired:
-                del self._cache[k]
+            active_count = sum(1 for v in self._cache.values() if now <= v["expires_at"])
 
             total_lookups = self._hits + self._misses
             hit_ratio = round((self._hits / total_lookups) * 100, 1) if total_lookups > 0 else 0.0
 
             return {
-                "size": len(self._cache),
+                "size": active_count,
+                "total_stored": len(self._cache),
                 "maxsize": self.maxsize,
                 "hits": self._hits,
                 "misses": self._misses,

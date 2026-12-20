@@ -77,7 +77,7 @@ At its core, the app:
 - [x] **Caching**: Thread-safe in-memory TTL caching (2-hr search, 24-hr geocode) with LRU eviction and cache metrics endpoint (`/api/cache/stats`) to cut API quota and improve latency
 - [ ] **Full itinerary planning**: Chain multiple searches into a day plan using a distance/travel-time API between stops
 - [ ] **User accounts**: Sync the Trip Bucket List across devices instead of relying on local persistence only
-- [ ] **Offline-friendly fallback**: Graceful degradation if the Places API is rate-limited or briefly unreachable
+- [x] **Offline-friendly fallback**: Multi-layer graceful degradation — expired stale-cache rescue, free OpenStreetMap Overpass API backup, and browser `localStorage` offline snapshot (`bt_last_search`) when upstream APIs or network are unreachable
 - [ ] **Reviews & photos**: Surface a top review snippet or photo per place (mindful of the higher-cost API tier this requires)
 - [ ] **Multi-language support**: Useful for international travelers exploring non-English-speaking regions
 
@@ -100,10 +100,12 @@ budget-travel-ai/
 │       ├── geocode_client.py      # Converts place name → lat/lng
 │       ├── ranker.py              # Filters & ranks places by budget tier
 │       ├── ai_recommender.py      # Gemini Flash recommendations (with heuristic fallback)
-│       └── cache.py               # In-memory TTL + LRU cache service
+│       ├── cache.py               # In-memory TTL + LRU cache service
+│       └── osm_fallback.py        # Free OpenStreetMap Overpass fallback when Places API fails
 ├── tests/
 │   ├── test_cache.py              # Unit tests for TTL, LRU eviction & key normalization
-│   └── test_api_endpoints.py      # Integration tests for health & cache stats endpoints
+│   ├── test_api_endpoints.py      # Integration tests for health & cache stats endpoints
+│   └── test_fallback.py           # Tests for stale-cache, OSM & offline fallback layers
 ├── public/
 │   ├── index.html                 # Modern responsive SPA frontend
 │   ├── style.css                  # Premium dark glassmorphism design system

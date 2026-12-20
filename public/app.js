@@ -52,6 +52,8 @@ const state = {
   selectedVibe: "all",
 };
 
+const LAST_SEARCH_STORAGE_KEY = "bt_last_search";
+
 // --- DOM Elements ---
 const locationInput = document.getElementById("location-input");
 const geocodeDropdown = document.getElementById("geocode-dropdown");
@@ -354,11 +356,117 @@ function hideGeocodeDropdown() {
   geocodeDropdown.innerHTML = "";
 }
 
+// --- Offline / Fallback Banner Helpers ---
+function showFallbackBanner(message, icon = "🛡️") {
+  const banner = document.getElementById("fallback-banner");
+  const textEl = document.getElementById("fallback-banner-text");
+  const iconEl = document.getElementById("fallback-banner-icon");
+  if (!banner || !textEl) return;
+  if (iconEl) iconEl.textContent = icon;
+  textEl.textContent = message;
+  banner.classList.remove("hidden");
+}
+
+function hideFallbackBanner() {
+  const banner = document.getElementById("fallback-banner");
+  if (banner) banner.classList.add("hidden");
+}
+
+const fallbackCloseBtn = document.getElementById("fallback-banner-close");
+if (fallbackCloseBtn) {
+  fallbackCloseBtn.addEventListener("click", hideFallbackBanner);
+}
+
+window.addEventListener("offline", () => {
+  showFallbackBanner("You are offline. Your saved Trip Bucket List and last search results remain available.", "📡");
+});
+
+window.addEventListener("online", () => {
+  hideFallbackBanner();
+});
+
+function saveLastSearchOffline(payload, data) {
+  try {
+    localStorage.setItem(
+      LAST_SEARCH_STORAGE_KEY,
+      JSON.stringify({
+        savedAt: Date.now(),
+        locationName: state.locationName,
+        lat: state.lat,
+        lng: state.lng,
+        radiusKm: state.radiusKm,
+        query: payload.query,
+        results: data.results || [],
+        ai_summary: data.ai_summary || "",
+      })
+    );
+  } catch (e) {
+    // Ignore storage quota errors
+  }
+}
+
+function loadLastSearchOffline() {
+  try {
+    const raw = localStorage.getItem(LAST_SEARCH_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function renderSearchResponse(data) {
+  state.places = data.results || [];
+  state.aiSummary = data.ai_summary || "";
+
+  hideLoading();
+  resultsSection.classList.remove("hidden");
+
+  if (data.fallback_mode && data.fallback_notice) {
+    const icon = data.fallback_mode === "offline" ? "📡" : "🛡️";
+    showFallbackBanner(data.fallback_notice, icon);
+  } else {
+    hideFallbackBanner();
+  }
+
+  // Display AI Concierge Summary if present
+  if (state.aiSummary && aiConciergeCard && aiSummaryText) {
+    aiSummaryText.textContent = state.aiSummary;
+    aiConciergeCard.classList.remove("hidden");
+  } else if (aiConciergeCard) {
+    aiConciergeCard.classList.add("hidden");
+  }
+
+  // Reset vibe filter to all on new search
+  state.selectedVibe = "all";
+  document.querySelectorAll(".vibe-pill").forEach((p) => p.classList.remove("active"));
+  const allPill = document.querySelector('.vibe-pill[data-vibe="all"]');
+  if (allPill) allPill.classList.add("active");
+
+  // Clear active route when new search is made
+  clearActiveRoute();
+
+  // Populate category dropdown
+  populateCategoryFilter();
+
+  // Apply filters, render metrics, map, and cards
+  applyFiltersAndRender();
+
+  // Scroll smoothly to results
+  resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 // --- Search Execution ---
 async function performSearch() {
   const query = queryInput.value.trim() || "restaurant";
   const maxBudget = parseInt(budgetSelect.value, 10);
   const radiusMeters = Math.round(state.radiusKm * 1000);
+  const payload = {
+    query: query,
+    lat: state.lat,
+    lng: state.lng,
+    radius: radiusMeters,
+    max_budget_level: maxBudget,
+  };
 
   showLoading(`Discovering budget ${query} near ${state.locationName}...`);
 
@@ -366,13 +474,7 @@ async function performSearch() {
     const res = await fetch("/api/search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        query: query,
-        lat: state.lat,
-        lng: state.lng,
-        radius: radiusMeters,
-        max_budget_level: maxBudget,
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!res.ok) {
@@ -380,38 +482,29 @@ async function performSearch() {
     }
 
     const data = await res.json();
-    state.places = data.results || [];
-    state.aiSummary = data.ai_summary || "";
-
-    hideLoading();
-    resultsSection.classList.remove("hidden");
-
-    // Display AI Concierge Summary if present
-    if (state.aiSummary && aiConciergeCard && aiSummaryText) {
-      aiSummaryText.textContent = state.aiSummary;
-      aiConciergeCard.classList.remove("hidden");
-    } else if (aiConciergeCard) {
-      aiConciergeCard.classList.add("hidden");
+    if (Array.isArray(data.results) && data.results.length > 0 && data.fallback_mode !== "offline") {
+      saveLastSearchOffline(payload, data);
     }
 
-    // Reset vibe filter to all on new search
-    state.selectedVibe = "all";
-    document.querySelectorAll(".vibe-pill").forEach((p) => p.classList.remove("active"));
-    const allPill = document.querySelector('.vibe-pill[data-vibe="all"]');
-    if (allPill) allPill.classList.add("active");
-
-    // Clear active route when new search is made
-    clearActiveRoute();
-
-    // Populate category dropdown
-    populateCategoryFilter();
-
-    // Apply filters, render metrics, map, and cards
-    applyFiltersAndRender();
-
-    // Scroll smoothly to results
-    resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    renderSearchResponse(data);
   } catch (err) {
+    // Offline / network failure rescue from localStorage
+    const offlineSnapshot = loadLastSearchOffline();
+    if (offlineSnapshot && Array.isArray(offlineSnapshot.results) && offlineSnapshot.results.length > 0) {
+      if (state.lat === null && offlineSnapshot.lat != null) {
+        state.lat = offlineSnapshot.lat;
+        state.lng = offlineSnapshot.lng;
+        state.locationName = offlineSnapshot.locationName || "Saved Area";
+      }
+      renderSearchResponse({
+        results: offlineSnapshot.results,
+        ai_summary: offlineSnapshot.ai_summary,
+        fallback_mode: "offline",
+        fallback_notice: `Connection unavailable — showing your last saved results (${offlineSnapshot.query} near ${offlineSnapshot.locationName || "previous area"}).`,
+      });
+      return;
+    }
+
     hideLoading();
     alert(`Could not complete search: ${err.message}`);
   }
