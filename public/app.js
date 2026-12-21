@@ -142,6 +142,12 @@ function initEventListeners() {
   let debounceTimeout = null;
   locationInput.addEventListener("input", (e) => {
     const val = e.target.value.trim();
+    // Reset stale coordinates whenever user types a different location
+    if (val !== state.locationName) {
+      state.lat = null;
+      state.lng = null;
+      locationStatus.textContent = val ? "🔍 Pick a match or press Search to auto-detect" : "";
+    }
     clearTimeout(debounceTimeout);
     if (val.length < 2) {
       hideGeocodeDropdown();
@@ -160,8 +166,10 @@ function initEventListeners() {
   // Search Form Submit
   searchForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    if (!state.lat || !state.lng) {
-      const placeText = locationInput.value.trim();
+    hideGeocodeDropdown();
+    const placeText = locationInput.value.trim();
+
+    if (!state.lat || !state.lng || (placeText && placeText !== state.locationName)) {
       if (placeText) {
         showLoading("Resolving location...");
         fetch(`/api/geocode?place=${encodeURIComponent(placeText)}`)
