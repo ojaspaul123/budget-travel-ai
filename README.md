@@ -51,23 +51,68 @@ When you are in a new city (or even a new neighborhood) and want an affordable m
 
 ## 🏗️ Architecture
 
-```text
-┌────────────────────────────────────────────────────────────────────┐
-│                Frontend SPA (public/index.html, app.js)            │
-│  Leaflet Map • Vibe Filters • TSP + OSRM Tour • Auth & Offline UI  │
-└───────────────────────────────┬────────────────────────────────────┘
-                                │ HTTP / JSON
-┌───────────────────────────────▼────────────────────────────────────┐
-│                    FastAPI Backend (app/main.py)                   │
-│  /api/search   │   /api/geocode   │   /api/auth/*   │ /api/bucket* │
-└───────┬────────┴────────┬─────────┴────────┬────────┴──────┬───────┘
-        │                 │                  │               │
-        ▼                 ▼                  ▼               ▼
-  TTLCache (LRU)     Nominatim API      PBKDF2 + JWT    SQLite Store
-  Google Places                         (auth.py)     (user_store.py)
-  OSM Overpass
-  Gemini Flash
+**In one line:** you choose a location and budget, the server finds places that fit, and the map helps you explore and plan a route.
+
+```mermaid
+flowchart TD
+    U([You]) --> F["1. Frontend<br/>HTML, JavaScript, Leaflet"]
+    F -->|HTTP / JSON| A["2. API<br/>FastAPI"]
+    A --> L["3. Logic<br/>search, rank, tag, login"]
+    L --> M[("4. Memory<br/>TTL cache, SQLite")]
+    L --> E["5. Server-side services<br/>Google Places, Nominatim,<br/>Gemini, Overpass"]
+    F --> B["5. Browser-side services<br/>OSRM, map tiles"]
+    F --> S[("4. Browser storage<br/>localStorage")]
 ```
+
+### Layer by layer
+
+| Layer | What it does, in plain words | Main files |
+|---|---|---|
+| **1. Frontend** | The page you see: map, filters, saved places and tour planning | `public/index.html`, `app.js`, `style.css` |
+| **2. API** | The front door: receives requests and sends back answers | `app/main.py`, `app/routers/` |
+| **3. Logic** | The brain: fetches places, applies your budget, adds tags, handles login | `app/services/` |
+| **4. Memory** | Remembers searches, accounts and saved places | `cache.py`, `user_store.py`, `localStorage` |
+| **5. Outside services** | Supplies places, coordinates, AI text, routes and map images | Google, OpenStreetMap, Gemini, OSRM, Esri, CARTO |
+| **6. Safety net** | Takes over when a search fails | `cache.py`, `osm_fallback.py`, `app.js` |
+
+## ⚙️ Pipelines
+
+### Search
+
+```mermaid
+flowchart TD
+    A[Choose location, radius and budget] --> B[POST /api/search]
+    B --> C{Fresh result in cache?}
+    C -->|Yes| Z[Show places on map]
+    C -->|No| D{Google Places works?}
+    D -->|Yes| E[Filter by budget and rank]
+    E --> F[Add AI or rule-based tags]
+    F --> G[Save to cache]
+    G --> Z
+    D -->|No| H{Old cached copy?}
+    H -->|Yes| Z
+    H -->|No| I{OpenStreetMap works?}
+    I -->|Yes| Z
+    I -->|No| J[Show last search saved in browser]
+```
+
+A typed place name is first turned into coordinates by `GET /api/geocode`. OpenStreetMap results have no Google star ratings or live opening status.
+
+### Tour planning
+
+1. Save places to your **Trip Bucket List** (or use the top results).
+2. The app repeatedly picks the nearest unvisited place (*nearest-neighbor*).
+3. OSRM draws the walking or driving route.
+4. Export the tour to Google Maps.
+
+This gives an efficient route quickly, though not always the shortest possible one.
+
+### Accounts and sync
+
+1. You register. Your password is stored as a PBKDF2-SHA256 hash, never as plain text.
+2. You sign in and receive a signed token (JWT).
+3. The browser sends that token with account requests.
+4. Places saved in your browser are merged with your account.
 
 ### Components at a Glance
 
