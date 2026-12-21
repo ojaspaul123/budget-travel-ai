@@ -1,57 +1,187 @@
 # 🧳 Budget Travel AI
 
-A modern, responsive full-stack web application that helps people find budget-friendly places (restaurants, cafes, stays, sights, and hidden gems) near any location — using live GPS detection or a typed place name — powered by the Google Places API and interactive Leaflet maps.
+A modern, full-stack web application that helps travelers and locals discover budget-friendly restaurants, cafes, stays, and sights around any location — using live GPS detection or typed place search, AI-powered recommendations, multi-stop route optimization, and offline-resilient caching.
 
-**Live demo:** [budget-travel-ai-1wl373osl-ojaspaul123s-projects.vercel.app](https://ai-budget-travel.vercel.app/)
-
----
-
-## 📌 What it does
-
-Budget Travel AI lets a user:
-
-* Detect their live location via browser GPS, or type a place name (e.g. "Patia Bhubaneswar", "Paris", "Agartala") and pick from suggested matches
-* Search for any category of place (restaurants, cafes, stays, sights, street food, etc.)
-* Filter results by budget tier — Free, Inexpensive (₹), Moderate (₹₹), Expensive (₹₹₹)
-* Set a custom search radius in km (0.5 km to 25.0 km) with live map boundary visualization
-* Explore results on an interactive Leaflet map (Satellite Topo) with custom glowing budget pins (🟢 Budget, 🟡 Moderate, 🔴 Origin)
-* Click on any pin to view a rich popup card with star rating, review count, open/closed status, and direct 1-click Google Maps directions
-* Filter places dynamically by Category and sort by Rating ⭐, Review Count 👥, or Lowest Budget 💰
-* Save favorite spots to a Trip Bucket List with instant local persistence and directions
-* Get **AI-powered recommendations**: an LLM reads the filtered results and suggests places in natural language (e.g. "best for a quick solo lunch", "good for groups on a budget") instead of showing a plain sorted list
+**Live demo:** [ai-budget-travel.vercel.app](https://ai-budget-travel.vercel.app/)
 
 ---
 
-## 🎯 What This Project Does
+## 💡 The Problem, in Plain Words
 
-Budget Travel AI solves a simple but common problem: figuring out what's actually affordable nearby without manually cross-checking prices across multiple apps. It combines live location detection (or a typed place search), Google's Places data, and an interactive map into one flow — search, filter by budget tier, sort by what matters, and save favorites — all without leaving a single page.
+When you are in a new city (or even a new neighborhood) and want an affordable meal, cafe, or place to stay, most map apps show **everything**—from ₹100 street stalls to ₹5,000 luxury spots—mixed together. You end up opening 10 different tabs, guessing price ranges, and manually figuring out the shortest route between places you want to visit.
 
-At its core, the app:
-- Resolves a location (GPS or typed name) into coordinates
-- Queries Google Places for nearby spots within a configurable radius
-- Tags and filters results by budget tier and category
-- Renders everything on a live Leaflet map with custom pins and rich popups
-- Lets users curate a personal "Trip Bucket List" that persists locally
-- Passes the filtered results to an LLM to generate natural-language recommendations tailored to the user's situation
+**Budget Travel AI** solves this in one screen: pick your location, set your budget tier and radius, and immediately see filtered, rated places on an interactive map with AI suggestions, walking-distance rings, and an optimized multi-stop tour.
 
 ---
 
-## 👥 Who This Is For
+## 👥 Who Is This For?
 
-- **Budget travelers and backpackers** who want to filter out anything outside their price range before they even look at a place
-- **Students and early-career travelers** exploring a new city on a tight budget
-- **Locals** looking for a fast way to find cheap eats or hangout spots nearby, without scrolling a full-price map app
-- **Digital nomads** planning short stays and wanting a quick affordability-first overview of an area
-- **Developers/recruiters reviewing the project** — as a demonstration of full-stack API integration, third-party mapping, and serverless deployment
+- **Budget travelers & backpackers** who want to filter out expensive places before they even browse.
+- **Students & early-career travelers** exploring a new city on a tight budget.
+- **Locals** looking for quick, affordable eats, study cafes, or hangout spots nearby.
+- **Digital nomads** planning short stays who want an affordability-first overview of an area.
+- **Developers & recruiters** reviewing a full-stack project with API orchestration, caching, multi-layer fallbacks, JWT auth, and geospatial routing.
+
+---
+
+## ✨ Key Features
+
+- **Smart Location Detection**: Detect your live location via browser GPS, pick from geocoded autocomplete suggestions, or type any city/neighborhood and press Search to auto-detect.
+- **5-Tier Budget Filtering & Ranking**: Filter across Free (`🆓`), Inexpensive (`$`), Moderate (`$$`), Expensive (`$$$`), and Very Expensive (`$$$$`) within a `0.5 km – 25.0 km` radius.
+- **AI Budget Concierge**: Google Gemini Flash (with zero-config heuristic fallback) summarizes results and tags places with natural-language vibes (*⚡ Quick Solo Lunch*, *👥 Group Budget*, *☕ Study & Work*, *💎 Hidden Gem*, *💰 Best Value*).
+- **Interactive Multi-Layer Map**: Switch between **Topo**, **Dark**, **Street**, and **Satellite** layers in Leaflet.js, toggle **15m / 30m walking distance rings**, and filter dynamically by category, rating, reviews, or open-now status.
+- **Multi-Stop Route Optimizer**: Uses a nearest-neighbor Traveling Salesperson Problem (TSP) algorithm + OSRM routing to order your **Saved Trip Bucket List** (or top results) into an efficient walking or driving tour with 1-click Google Maps export.
+- **User Accounts & Cloud Sync**: Optional Sign In / Create Account (`PBKDF2-SHA256` + `HS256` JWT + SQLite) that merges your `localStorage` Trip Bucket List with your account so saved spots sync across sessions.
+- **Server-Side Caching**: Thread-safe in-memory TTL cache (2-hr search, 24-hr geocode) with LRU eviction and live metrics at `/api/cache/stats`.
+- **Multi-Layer Offline-Friendly Fallback**: Automatically rescues failed or rate-limited searches via **Stale Cache → Free OpenStreetMap Overpass API → Browser `localStorage` Snapshot (`bt_last_search`)**.
+
+---
+
+## ⚙️ How It Works & Workflow
+
+1. **Choose a Location**: Click **GPS** or type a place name. The frontend resolves coordinates via `GET /api/geocode` (OpenStreetMap Nominatim, cached for 24h).
+2. **Search & Budget Filter**: Submitting sends `POST /api/search` with your query, coordinates, radius, and max budget tier.
+3. **Cache & Fallback Pipeline**:
+   - **Cache Hit**: Returns stored results in `<10ms` with zero external API usage.
+   - **Live Search**: Queries Google Places API (New), filters/ranks by budget in `ranker.py`, enriches with Gemini Flash (or heuristic fallback) in `ai_recommender.py`, and caches the result.
+   - **Graceful Fallback**: If Google Places is rate-limited or unreachable, the backend automatically falls back to **expired stale cache**, then to the **OpenStreetMap Overpass API**, and finally to a graceful offline response (while the frontend rescues your last search from `localStorage`).
+4. **Explore, Save & Optimize**: Filter by vibe or category on the map, save favorites to your **Trip Bucket List** (synced to your account if signed in), and click **Plan Optimized Tour** to generate the shortest multi-stop route.
+
+---
+
+## 🏗️ Architecture
+
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│                Frontend SPA (public/index.html, app.js)            │
+│  Leaflet Map • Vibe Filters • TSP + OSRM Tour • Auth & Offline UI  │
+└───────────────────────────────┬────────────────────────────────────┘
+                                │ HTTP / JSON
+┌───────────────────────────────▼────────────────────────────────────┐
+│                    FastAPI Backend (app/main.py)                   │
+│  /api/search   │   /api/geocode   │   /api/auth/*   │ /api/bucket* │
+└───────┬────────┴────────┬─────────┴────────┬────────┴──────┬───────┘
+        │                 │                  │               │
+        ▼                 ▼                  ▼               ▼
+  TTLCache (LRU)     Nominatim API      PBKDF2 + JWT    SQLite Store
+  Google Places                         (auth.py)     (user_store.py)
+  OSM Overpass
+  Gemini Flash
+```
+
+### Components at a Glance
+
+| Component | File(s) | Responsibility |
+|---|---|---|
+| **API Gateway & Static Host** | `app/main.py` | Serves the SPA, registers routers, exposes `/api/health` and `/api/cache/*` |
+| **Search & Fallback Router** | `app/routers/search.py` | Orchestrates cache lookup, Google Places, budget ranking, AI tags, and fallbacks |
+| **Places & OSM Clients** | `app/services/places_client.py`, `osm_fallback.py` | Fetches places from Google Places API (New) with Overpass API backup |
+| **Ranker & AI Recommender** | `app/services/ranker.py`, `ai_recommender.py` | Filters by price tier and adds Gemini Flash / heuristic vibe tags |
+| **TTL + LRU Cache** | `app/services/cache.py` | In-memory cache with GPS coordinate rounding and stale-cache rescue |
+| **Auth & Bucket List Sync** | `app/services/auth.py`, `user_store.py`, `routers/auth.py`, `routers/bucket_list.py` | Handles registration, login, JWT verification, and SQLite bucket-list sync |
+| **Interactive Frontend** | `public/index.html`, `style.css`, `app.js` | Map rendering, OSRM routing, offline snapshot, and account modal |
+
+---
+
+## 🛠️ Tech Stack
+
+- **Backend**: Python 3.10+, FastAPI, httpx, Pydantic, Uvicorn, SQLite (`sqlite3`)
+- **Frontend**: HTML5, Vanilla CSS3 (Dark Glassmorphism), Vanilla JavaScript (ES6+)
+- **Mapping & Routing**: Leaflet.js, Esri World Topo / Imagery, OpenStreetMap / CARTO, OSRM
+- **APIs & AI**: Google Places API (New), Google Gemini Flash, OpenStreetMap Nominatim & Overpass API
+- **Testing & Deployment**: Pytest, Vercel Serverless (`vercel.json`)
+
+---
+
+## 🚀 Installation & Quickstart
+
+### Prerequisites
+- Python 3.10 or higher
+- A Google Cloud API key with **Places API (New)** enabled
+- *(Optional)* A **Gemini API key** for LLM-generated concierge summaries (falls back to built-in heuristics if omitted)
+
+### Run Locally
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/ojaspaul123/budget-travel-ai.git
+cd budget-travel-ai
+
+# 2. Create and activate a virtual environment
+python -m venv venv
+venv\Scripts\activate          # Windows PowerShell
+# source venv/bin/activate     # macOS / Linux
+
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. Configure environment variables (.env)
+# GOOGLE_MAPS_API_KEY=your_google_key_here
+# GEMINI_API_KEY=your_gemini_key_here        (optional)
+# JWT_SECRET=your_random_secret_here         (optional for local dev)
+
+# 5. Start the web app (Backend + Frontend together)
+python -m uvicorn app.main:app --reload
+```
+
+Open **`http://127.0.0.1:8000`** in your browser.
+
+### Run the Test Suite
+
+```bash
+python -m pytest tests/
+```
+
+---
+
+## 🗂️ Project Structure
+
+```text
+budget-travel-ai/
+├── app/
+│   ├── main.py                    # FastAPI entry point, cache endpoints & static server
+│   ├── config.py                  # Loads API keys, JWT_SECRET & DB path from env
+│   ├── models/
+│   │   └── schemas.py             # Pydantic request/response models
+│   ├── routers/
+│   │   ├── search.py              # POST /api/search (cache + multi-layer fallback)
+│   │   ├── geocode.py             # GET /api/geocode (cached + stale/offline fallback)
+│   │   ├── auth.py                # POST /api/auth/register, /login, GET /api/auth/me
+│   │   └── bucket_list.py         # Cloud bucket-list CRUD & sync endpoints
+│   └── services/
+│       ├── places_client.py       # Google Places API (New) client
+│       ├── geocode_client.py      # OpenStreetMap Nominatim geocoder
+│       ├── osm_fallback.py        # Free OpenStreetMap Overpass fallback
+│       ├── ranker.py              # Budget tier filtering & rating sort
+│       ├── ai_recommender.py      # Gemini Flash recommendations + heuristic fallback
+│       ├── cache.py               # Thread-safe TTL + LRU cache with stale rescue
+│       ├── auth.py                # PBKDF2 password hashing & HS256 JWT helpers
+│       └── user_store.py          # SQLite persistence for users & saved places
+├── public/
+│   ├── index.html                 # Responsive SPA frontend + Auth modal
+│   ├── style.css                  # Dark glassmorphism UI styles
+│   └── app.js                     # Map, OSRM routing, offline snapshot & cloud sync
+├── tests/
+│   ├── test_api_endpoints.py      # Health & cache endpoint tests
+│   ├── test_auth_and_sync.py      # Auth & bucket-list sync tests
+│   ├── test_cache.py              # TTL, LRU eviction & key normalization tests
+│   └── test_fallback.py           # Stale-cache, Overpass & offline fallback tests
+├── DOCUMENTATION.md               # Detailed engineering documentation
+├── Budget_Travel_AI_Documentation.pdf
+├── generate_pdf.py                # PDF generator for DOCUMENTATION.md
+├── requirements.txt
+├── vercel.json                    # Vercel serverless + static deployment config
+└── LICENSE
+```
 
 ---
 
 ## 🌍 Real-World Impact
 
-- Cuts the time and friction of comparing prices across scattered listings — budget filtering happens automatically using Google's price-level data
-- Makes unfamiliar cities more approachable for cost-conscious travelers, especially in expensive tourist areas where prices vary wildly block to block
-- The Trip Bucket List turns one-off searches into an actual trip-planning habit, rather than a single disposable lookup
-- Demonstrates a reusable pattern — GPS/geocoding + a free-tier mapping library + a lightweight serverless backend — that applies to other location-based tools (accessibility mapping, local event finders, safety-check apps, etc.)
+- **Zero-Friction Price Filtering**: Eliminates manual price comparison across apps by filtering directly on price tiers.
+- **Quota & Cost Protection**: Server-side TTL caching with coordinate rounding prevents redundant Google Places API calls.
+- **Resilient Travel UX**: Multi-layer fallback (stale cache → OpenStreetMap → `localStorage`) keeps the app usable even on patchy travel networks or during API rate limits.
+- **From Search to Action**: Combines discovery, saved bucket lists, and TSP/OSRM multi-stop routing in a single workflow.
 
 ---
 
@@ -59,99 +189,38 @@ At its core, the app:
 
 | Issue | Root Cause | Fix |
 |---|---|---|
-| `ModuleNotFoundError: app` when running backend files directly | Ran scripts as `python app/services/file.py` instead of as part of the package | Ran them as modules instead: `python -m app.services.file` |
-| Backend crashed with `AttributeError: no attribute 'router'` | A router file was left empty/incomplete after a partial edit | Replaced the entire file with complete code rather than patching line-by-line |
-| `502 Bad Gateway` on search requests | `places_client.py` was missing its `import httpx` line | Restored the full import statement |
-| Geocoding always returned no matches | Geocoding API wasn't enabled in Google Cloud, and the API key was restricted to Places API only | Enabled the Geocoding API and added it to the key's allowed API restrictions |
-| `REQUEST_DENIED` on API calls | Google requires an active billing account linked to the project, even within free-tier limits | Verified billing was properly linked; documented that free-tier usage doesn't auto-charge, with budget alerts as a safeguard |
-| Deployed frontend couldn't reach the backend | Frontend was still pointing at `127.0.0.1` (localhost-only), which doesn't exist once deployed | Deployed the backend separately (Render), then pointed the frontend at the public backend URL |
-| Backend `/docs` returned "Not Found" after deployment | The hosting service's web service was never actually created — only the setup wizard had been reached | Walked through creating the service properly: connected the GitHub repo, set correct build/start commands, added environment variables, and redeployed |
-| Exposed API keys during development | Keys were pasted into chat/logs while debugging | Regenerated every exposed key immediately and moved all key handling to environment variables / hosting dashboards only, never hardcoded or shared in plaintext |
+| `ModuleNotFoundError: app` when running backend files directly | Running scripts as `python app/services/file.py` | Standardized package execution via `python -m ...` |
+| `400 INVALID_ARGUMENT` on Google Places `FREE` filter | Google Places API (New) rejects `PRICE_LEVEL_FREE` in raw `priceLevels` payload | Removed raw payload filter and implemented accurate budget scoring in `ranker.py` |
+| CartoDB map tile watermarks | Public Carto endpoints added mandatory API key watermarks | Switched default layer to watermark-free Esri World Topo with a 4-layer switcher |
+| Second location search reused old coordinates | `locationInput` didn't reset `state.lat`/`state.lng` when edited without clicking the dropdown | Cleared stale coordinates on input change and checked `placeText !== state.locationName` on submit |
+| Deployed frontend couldn't reach backend | Frontend pointed to `127.0.0.1` instead of relative/public routes | Unified FastAPI + static serving via `vercel.json` |
+| Exposed API keys during early debugging | Keys were pasted into logs while testing | Rotated keys immediately and moved all secrets to `.env` / hosting environment variables |
+
+---
+
+## ⚠️ Limitations
+
+- **Serverless SQLite Persistence**: Locally, user accounts and synced bucket lists persist permanently in `data/budget_travel.db`. On ephemeral serverless platforms like Vercel (when no external database is attached), SQLite falls back to `/tmp/budget_travel.db`, which resets on cold starts.
+- **OpenStreetMap Fallback Ratings**: When Google Places is unavailable and the OpenStreetMap Overpass fallback activates, OSM entries do not include Google star ratings or live `open_now` hours.
+- **Public Routing Server**: Multi-stop route geometry uses the public OSRM demo server (`router.project-osrm.org`), which is best suited for personal/demo traffic rather than high-volume production loads.
+- **No Place Photos / Review Snippets**: Intentionally omitted to avoid Google Places' higher-cost `GetPhotoMedia` / `LookupReviewPosts` billing tiers.
 
 ---
 
 ## 🚀 Future Improvements
 
-- [x] **AI-powered recommendations**: Layer an LLM over the filtered results to suggest places in natural language ("best for a quick solo lunch," "good for groups on a budget") instead of a plain sorted list
-- [x] **Route optimization**: Suggest an efficient order to visit multiple saved bucket-list spots
-- [x] **Caching**: Thread-safe in-memory TTL caching (2-hr search, 24-hr geocode) with LRU eviction and cache metrics endpoint (`/api/cache/stats`) to cut API quota and improve latency
-- [ ] **Full itinerary planning**: Chain multiple searches into a day plan using a distance/travel-time API between stops
-- [x] **User accounts**: JWT authentication (`PBKDF2-SHA256` + `HS256`) with SQLite persistence and automatic cloud sync for the Trip Bucket List across devices
-- [x] **Offline-friendly fallback**: Multi-layer graceful degradation — expired stale-cache rescue, free OpenStreetMap Overpass API backup, and browser `localStorage` offline snapshot (`bt_last_search`) when upstream APIs or network are unreachable
-- [ ] **Reviews & photos**: Surface a top review snippet or photo per place (mindful of the higher-cost API tier this requires)
-- [ ] **Multi-language support**: Useful for international travelers exploring non-English-speaking regions
+- [x] **AI-powered recommendations**: Layer Gemini Flash (with heuristic fallback) over filtered results for natural-language vibe tags
+- [x] **Route optimization**: TSP nearest-neighbor + OSRM multi-stop tour planning with 15/30-min walking rings
+- [x] **Caching**: Thread-safe in-memory TTL caching (2-hr search, 24-hr geocode) with LRU eviction and `/api/cache/stats`
+- [x] **Offline-friendly fallback**: Stale-cache rescue, free OpenStreetMap Overpass backup, and browser `localStorage` snapshot (`bt_last_search`)
+- [x] **User accounts**: JWT authentication (`PBKDF2-SHA256` + `HS256`) with SQLite persistence and cloud bucket-list sync
+- [ ] **Full itinerary planning**: Chain multiple searches into a time-slotted day plan using travel-time estimates between stops
+- [ ] **Reviews & photos**: Surface a top review snippet or photo per place (requires higher-cost Places API tier)
+- [ ] **Multi-language support**: Localized UI and AI recommendation prompts for international travelers
 
 ---
 
-## 🗂️ Project Structure
+## 📄 License and Credits
 
-```
-budget-travel-ai/
-├── app/
-│   ├── main.py                    # FastAPI entry point & static file server
-│   ├── config.py                  # Loads GOOGLE_MAPS_API_KEY / Gemini key from environment
-│   ├── models/
-│   │   └── schemas.py             # Pydantic request/response models
-│   ├── routers/
-│   │   ├── search.py              # POST /api/search endpoint (with caching)
-│   │   └── geocode.py             # GET /api/geocode endpoint (with caching)
-│   └── services/
-│       ├── places_client.py       # Calls Google Places API (New)
-│       ├── geocode_client.py      # Converts place name → lat/lng
-│       ├── ranker.py              # Filters & ranks places by budget tier
-│       ├── ai_recommender.py      # Gemini Flash recommendations (with heuristic fallback)
-│       ├── cache.py               # In-memory TTL + LRU cache service
-│       └── osm_fallback.py        # Free OpenStreetMap Overpass fallback when Places API fails
-├── tests/
-│   ├── test_cache.py              # Unit tests for TTL, LRU eviction & key normalization
-│   ├── test_api_endpoints.py      # Integration tests for health & cache stats endpoints
-│   └── test_fallback.py           # Tests for stale-cache, OSM & offline fallback layers
-├── public/
-│   ├── index.html                 # Modern responsive SPA frontend
-│   ├── style.css                  # Premium dark glassmorphism design system
-│   └── app.js                     # Map rendering, search, filters, AI badges & trip bucket list
-├── DOCUMENTATION.md               # Detailed project documentation
-├── Budget_Travel_AI_Documentation.pdf  # PDF version of the documentation
-├── generate_pdf.py                # Script that builds the PDF from DOCUMENTATION.md
-├── README.md                      # Project overview (this file)
-├── vercel.json                    # 1-Click Vercel deployment config
-├── requirements.txt               # Lightweight Python dependencies
-├── .env                           # Local API keys (must NOT be committed)
-└── .gitignore
-```
-
----
-
-## 🛠️ Tech Stack
-
-* **Backend**: Python 3.10+, FastAPI, httpx, uvicorn
-* **Frontend**: HTML5, Vanilla CSS3 (Custom Dark Theme), Vanilla JavaScript (ES6+)
-* **Mapping**: Leaflet.js, Esri World Topo Map (zero watermarks / zero tile keys required)
-* **APIs**: Google Places API (New), Google Geocoding API
-* **Deployment**: Vercel (1-Click Serverless Python + Static Frontend), Render
-
----
-
-## ⚙️ Running Locally
-
-```bash
-# 1. Clone and enter the project
-git clone <your-repo-url>
-cd budget-travel-ai
-
-# 2. Set up virtual environment
-python -m venv venv
-venv\Scripts\activate       # Windows
-# source venv/bin/activate  # Mac/Linux
-
-# 3. Install dependencies
-pip install -r requirements.txt
-
-# 4. Add your API key
-echo GOOGLE_MAPS_API_KEY=your_key_here > .env
-
-# 5. Run the web app (Backend + Frontend together)
-python -m uvicorn app.main:app --reload
-```
-
-Open your browser at `http://127.0.0.1:8000` to use the application!
+- **License**: Released under the [MIT License](LICENSE) — Copyright (c) 2026 `ojaspaul123`.
+- **Credits & Data Sources**: Built with [FastAPI](https://fastapi.tiangolo.com/), [Leaflet.js](https://leafletjs.com/), [Esri World Topo](https://www.esri.com/), [OpenStreetMap](https://www.openstreetmap.org/) (Nominatim & Overpass), [OSRM](http://project-osrm.org/), [Google Places API (New)](https://developers.google.com/maps/documentation/places/web-service/op-overview), and [Google Gemini](https://ai.google.dev/).
