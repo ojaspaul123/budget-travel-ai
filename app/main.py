@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-from app.routers import search, geocode
+from app.routers import search, geocode, auth, bucket_list
 from app.services.cache import search_cache, geocode_cache
 
 app = FastAPI(
@@ -24,6 +24,8 @@ app.add_middleware(
 # API Routers
 app.include_router(search.router, prefix="/api", tags=["search"])
 app.include_router(geocode.router, prefix="/api", tags=["geocode"])
+app.include_router(auth.router, prefix="/api", tags=["auth"])
+app.include_router(bucket_list.router, prefix="/api", tags=["bucket-list"])
 
 # Health check endpoint
 @app.get("/api/health")

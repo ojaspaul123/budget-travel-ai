@@ -36,6 +36,17 @@
           <span>Saved Spots</span>
           <span id="saved-count-badge" class="badge-count">0</span>
         </button>
+        <button id="auth-open-btn" type="button" class="btn btn-primary btn-nav-auth" title="Sign in to sync your Trip Bucket List">
+          <i class="fa-solid fa-user"></i>
+          <span>Sign In</span>
+        </button>
+        <div id="user-pill" class="user-pill hidden">
+          <span class="user-avatar-dot"><i class="fa-solid fa-cloud-check"></i></span>
+          <span id="user-display-name" class="user-display-name">Traveler</span>
+          <button id="auth-logout-btn" type="button" class="btn-logout" title="Sign Out">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
       </div>
     </div>
   </header>
@@ -300,6 +311,43 @@
     </div>
   </div>
   <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+
+  <!-- Auth / Cloud Sync Modal -->
+  <div id="auth-modal-backdrop" class="auth-modal-backdrop hidden">
+    <div id="auth-modal" class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+      <div class="auth-modal-header">
+        <h3 id="auth-modal-title"><i class="fa-solid fa-cloud"></i> Sync Trip Bucket List</h3>
+        <button type="button" id="auth-close-btn" class="btn-close" title="Close">&times;</button>
+      </div>
+      <p class="auth-modal-subtitle">Sign in or create an account to save and sync your favorite spots across devices.</p>
+
+      <div class="auth-tabs">
+        <button type="button" id="tab-login" class="auth-tab active">Sign In</button>
+        <button type="button" id="tab-register" class="auth-tab">Create Account</button>
+      </div>
+
+      <form id="auth-form" class="auth-form">
+        <div id="auth-name-group" class="form-group hidden">
+          <label for="auth-name">Full Name</label>
+          <input type="text" id="auth-name" placeholder="e.g. Ojas Paul" autocomplete="name" />
+        </div>
+        <div class="form-group">
+          <label for="auth-email">Email Address</label>
+          <input type="email" id="auth-email" placeholder="you@example.com" autocomplete="email" required />
+        </div>
+        <div class="form-group">
+          <label for="auth-password">Password</label>
+          <input type="password" id="auth-password" placeholder="At least 6 characters" autocomplete="current-password" required minlength="6" />
+        </div>
+
+        <div id="auth-error" class="auth-error hidden"></div>
+
+        <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-full">
+          <i class="fa-solid fa-right-to-bracket"></i> <span>Sign In & Sync</span>
+        </button>
+      </form>
+    </div>
+  </div>
 
   <!-- Leaflet Map JS -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

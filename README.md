@@ -76,7 +76,7 @@ At its core, the app:
 - [x] **Route optimization**: Suggest an efficient order to visit multiple saved bucket-list spots
 - [x] **Caching**: Thread-safe in-memory TTL caching (2-hr search, 24-hr geocode) with LRU eviction and cache metrics endpoint (`/api/cache/stats`) to cut API quota and improve latency
 - [ ] **Full itinerary planning**: Chain multiple searches into a day plan using a distance/travel-time API between stops
-- [ ] **User accounts**: Sync the Trip Bucket List across devices instead of relying on local persistence only
+- [x] **User accounts**: JWT authentication (`PBKDF2-SHA256` + `HS256`) with SQLite persistence and automatic cloud sync for the Trip Bucket List across devices
 - [x] **Offline-friendly fallback**: Multi-layer graceful degradation — expired stale-cache rescue, free OpenStreetMap Overpass API backup, and browser `localStorage` offline snapshot (`bt_last_search`) when upstream APIs or network are unreachable
 - [ ] **Reviews & photos**: Surface a top review snippet or photo per place (mindful of the higher-cost API tier this requires)
 - [ ] **Multi-language support**: Useful for international travelers exploring non-English-speaking regions

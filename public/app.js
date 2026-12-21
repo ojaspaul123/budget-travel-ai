@@ -53,6 +53,12 @@ const state = {
 };
 
 const LAST_SEARCH_STORAGE_KEY = "bt_last_search";
+const AUTH_TOKEN_KEY = "bt_auth_token";
+const AUTH_USER_KEY = "bt_auth_user";
+
+let authToken = localStorage.getItem(AUTH_TOKEN_KEY) || null;
+let authUser = JSON.parse(localStorage.getItem(AUTH_USER_KEY) || "null");
+let authMode = "login"; // "login" | "register"
 
 // --- DOM Elements ---
 const locationInput = document.getElementById("location-input");
@@ -110,6 +116,7 @@ const planSavedTourBtn = document.getElementById("plan-saved-tour-btn");
 // --- Initialization ---
 document.addEventListener("DOMContentLoaded", () => {
   initEventListeners();
+  initAuth();
   updateSavedBadge();
   renderSavedPlaces();
 });
@@ -287,6 +294,12 @@ function initEventListeners() {
     updateSavedBadge();
     renderSavedPlaces();
     renderPlacesList();
+    if (authToken) {
+      fetch("/api/bucket-list", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${authToken}` },
+      }).catch(() => {});
+    }
   });
 }
 
@@ -1062,7 +1075,8 @@ window.toggleSavePlace = function (pid) {
   const place = state.places.find((p) => (p.id || `place_${state.places.indexOf(p)}`) === pid);
   if (!place && !state.savedPlaces[pid]) return;
 
-  if (state.savedPlaces[pid]) {
+  const isRemoving = !!state.savedPlaces[pid];
+  if (isRemoving) {
     delete state.savedPlaces[pid];
   } else {
     state.savedPlaces[pid] = place;
@@ -1072,6 +1086,24 @@ window.toggleSavePlace = function (pid) {
   updateSavedBadge();
   renderSavedPlaces();
   renderPlacesList();
+
+  if (authToken) {
+    if (isRemoving) {
+      fetch(`/api/bucket-list/item?place_id=${encodeURIComponent(pid)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${authToken}` },
+      }).catch(() => {});
+    } else {
+      fetch("/api/bucket-list/item", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ place_id: pid, place }),
+      }).catch(() => {});
+    }
+  }
 };
 
 function updateSavedBadge() {
@@ -1146,4 +1178,192 @@ function escapeHtml(str) {
     '"': "&quot;",
     "'": "&#039;",
   }[m]));
+}
+
+// --- User Accounts & Cloud Bucket List Sync ---
+function initAuth() {
+  const openBtn = document.getElementById("auth-open-btn");
+  const logoutBtn = document.getElementById("auth-logout-btn");
+  const closeBtn = document.getElementById("auth-close-btn");
+  const backdrop = document.getElementById("auth-modal-backdrop");
+  const tabLogin = document.getElementById("tab-login");
+  const tabRegister = document.getElementById("tab-register");
+  const authForm = document.getElementById("auth-form");
+
+  if (!openBtn || !backdrop || !authForm) return;
+
+  openBtn.addEventListener("click", () => {
+    setAuthMode("login");
+    hideAuthError();
+    backdrop.classList.remove("hidden");
+  });
+
+  if (closeBtn) {
+    closeBtn.addEventListener("click", () => backdrop.classList.add("hidden"));
+  }
+
+  backdrop.addEventListener("click", (e) => {
+    if (e.target === backdrop) backdrop.classList.add("hidden");
+  });
+
+  if (tabLogin) tabLogin.addEventListener("click", () => setAuthMode("login"));
+  if (tabRegister) tabRegister.addEventListener("click", () => setAuthMode("register"));
+
+  if (logoutBtn) {
+    logoutBtn.addEventListener("click", () => {
+      authToken = null;
+      authUser = null;
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      localStorage.removeItem(AUTH_USER_KEY);
+      renderAuthNavbar();
+    });
+  }
+
+  authForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideAuthError();
+
+    const name = document.getElementById("auth-name")?.value.trim() || "";
+    const email = document.getElementById("auth-email")?.value.trim() || "";
+    const password = document.getElementById("auth-password")?.value || "";
+    const submitBtn = document.getElementById("auth-submit-btn");
+
+    if (authMode === "register" && name.length < 2) {
+      showAuthError("Please enter your name (at least 2 characters).");
+      return;
+    }
+
+    const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+    const body = authMode === "register" ? { name, email, password } : { email, password };
+
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showAuthError(data.detail || "Authentication failed.");
+        return;
+      }
+
+      authToken = data.access_token;
+      authUser = data.user;
+      localStorage.setItem(AUTH_TOKEN_KEY, authToken);
+      localStorage.setItem(AUTH_USER_KEY, JSON.stringify(authUser));
+
+      renderAuthNavbar();
+      await syncBucketListWithCloud();
+      backdrop.classList.add("hidden");
+      authForm.reset();
+    } catch (err) {
+      showAuthError("Network error while signing in. Please try again.");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+
+  renderAuthNavbar();
+  if (authToken) {
+    verifyAndSyncExistingSession();
+  }
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const tabLogin = document.getElementById("tab-login");
+  const tabRegister = document.getElementById("tab-register");
+  const nameGroup = document.getElementById("auth-name-group");
+  const submitBtn = document.getElementById("auth-submit-btn");
+  const nameInput = document.getElementById("auth-name");
+
+  if (tabLogin) tabLogin.classList.toggle("active", mode === "login");
+  if (tabRegister) tabRegister.classList.toggle("active", mode === "register");
+  if (nameGroup) nameGroup.classList.toggle("hidden", mode === "login");
+  if (nameInput) nameInput.required = mode === "register";
+  if (submitBtn) {
+    submitBtn.innerHTML =
+      mode === "register"
+        ? '<i class="fa-solid fa-user-plus"></i> <span>Create Account & Sync</span>'
+        : '<i class="fa-solid fa-right-to-bracket"></i> <span>Sign In & Sync</span>';
+  }
+  hideAuthError();
+}
+
+function showAuthError(msg) {
+  const errEl = document.getElementById("auth-error");
+  if (!errEl) return;
+  errEl.textContent = msg;
+  errEl.classList.remove("hidden");
+}
+
+function hideAuthError() {
+  const errEl = document.getElementById("auth-error");
+  if (errEl) errEl.classList.add("hidden");
+}
+
+function renderAuthNavbar() {
+  const openBtn = document.getElementById("auth-open-btn");
+  const userPill = document.getElementById("user-pill");
+  const nameEl = document.getElementById("user-display-name");
+  if (!openBtn || !userPill) return;
+
+  if (authToken && authUser) {
+    openBtn.classList.add("hidden");
+    userPill.classList.remove("hidden");
+    if (nameEl) nameEl.textContent = authUser.name || authUser.email;
+  } else {
+    openBtn.classList.remove("hidden");
+    userPill.classList.add("hidden");
+  }
+}
+
+async function verifyAndSyncExistingSession() {
+  try {
+    const res = await fetch("/api/auth/me", {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    if (!res.ok) {
+      authToken = null;
+      authUser = null;
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      localStorage.removeItem(AUTH_USER_KEY);
+      renderAuthNavbar();
+      return;
+    }
+    const data = await res.json();
+    authUser = data.user;
+    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(authUser));
+    renderAuthNavbar();
+    await syncBucketListWithCloud();
+  } catch (e) {
+    // Offline: keep existing token and local places silently
+  }
+}
+
+async function syncBucketListWithCloud() {
+  if (!authToken) return;
+  try {
+    const res = await fetch("/api/bucket-list/sync", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({ places: state.savedPlaces }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.places) {
+      state.savedPlaces = data.places;
+      localStorage.setItem("bt_saved_places", JSON.stringify(state.savedPlaces));
+      updateSavedBadge();
+      renderSavedPlaces();
+      renderPlacesList();
+    }
+  } catch (e) {
+    // Offline: localStorage remains intact
+  }
 }
