@@ -117,6 +117,7 @@ const planSavedTourBtn = document.getElementById("plan-saved-tour-btn");
 document.addEventListener("DOMContentLoaded", () => {
   initEventListeners();
   initAuth();
+  initItineraries();
   updateSavedBadge();
   renderSavedPlaces();
 });
@@ -1216,6 +1217,7 @@ function initAuth() {
       localStorage.removeItem(AUTH_TOKEN_KEY);
       localStorage.removeItem(AUTH_USER_KEY);
       renderAuthNavbar();
+      loadTrackedPlans();
     });
   }
 
@@ -1366,4 +1368,634 @@ async function syncBucketListWithCloud() {
   } catch (e) {
     // Offline: localStorage remains intact
   }
+  loadTrackedPlans();
 }
+
+// --- Full Day Itinerary Planner, Calendar & 36h/12h/4h Reminders ---
+const LOCAL_PLANS_KEY = "bt_local_itineraries";
+let currentGeneratedPlan = null;
+let trackedPlans = [];
+
+function initItineraries() {
+  const openPlansBtn = document.getElementById("open-plans-btn");
+  const genBtn = document.getElementById("generate-day-plan-btn");
+  const quickGenBtn = document.getElementById("itin-quick-gen-btn");
+  const regenBtn = document.getElementById("itin-regenerate-btn");
+  const savePlanBtn = document.getElementById("itin-save-plan-btn");
+  const closeBtn = document.getElementById("itinerary-close-btn");
+  const backdrop = document.getElementById("itinerary-modal-backdrop");
+  const tabBuild = document.getElementById("itin-tab-build");
+  const tabTrack = document.getElementById("itin-tab-track");
+  const dateInput = document.getElementById("plan-trip-date");
+
+  if (!backdrop) return;
+
+  // Default calendar date to 2 days ahead so 36h/12h/4h reminders are active
+  if (dateInput && !dateInput.value) {
+    const dt = new Date(Date.now() + 2 * 24 * 3600 * 1000);
+    dateInput.value = dt.toISOString().split("T")[0];
+  }
+
+  if (openPlansBtn) {
+    openPlansBtn.addEventListener("click", () => {
+      backdrop.classList.remove("hidden");
+      switchItinTab("track");
+      loadTrackedPlans();
+    });
+  }
+
+  if (closeBtn) {
+    closeBtn.addEventListener("click", () => backdrop.classList.add("hidden"));
+  }
+
+  backdrop.addEventListener("click", (e) => {
+    if (e.target === backdrop) backdrop.classList.add("hidden");
+  });
+
+  if (tabBuild) tabBuild.addEventListener("click", () => switchItinTab("build"));
+  if (tabTrack) {
+    tabTrack.addEventListener("click", () => {
+      switchItinTab("track");
+      loadTrackedPlans();
+    });
+  }
+
+  const triggerGenerate = async (randomize = false) => {
+    const resolved = await ensureCoordinatesForLocation();
+    if (!resolved) return;
+
+    backdrop.classList.remove("hidden");
+    switchItinTab("build");
+    showLoading(
+      randomize
+        ? `Picking fresh nearby places for ${state.locationName || "your area"}...`
+        : `Building full day itinerary for ${state.locationName || "your area"}...`
+    );
+
+    const startTime = document.getElementById("plan-start-time")?.value || "09:00";
+    const maxBudget = parseInt(budgetSelect.value, 10);
+    const radiusMeters = Math.round(state.radiusKm * 1000);
+    const excludeIds =
+      randomize && currentGeneratedPlan && Array.isArray(currentGeneratedPlan.stops)
+        ? currentGeneratedPlan.stops.map((s) => s.id).filter(Boolean)
+        : [];
+
+    try {
+      const res = await fetch("/api/itineraries/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lat: state.lat,
+          lng: state.lng,
+          radius: radiusMeters,
+          max_budget_level: maxBudget,
+          start_time: startTime,
+          location_name: state.locationName || "Selected Area",
+          randomize,
+          exclude_ids: excludeIds,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to generate day itinerary");
+      const data = await res.json();
+      currentGeneratedPlan = data;
+      renderGeneratedItinerary(data);
+    } catch (err) {
+      alert(`Could not generate itinerary: ${err.message}`);
+    } finally {
+      hideLoading();
+    }
+  };
+
+  if (genBtn) genBtn.addEventListener("click", () => triggerGenerate(false));
+  if (quickGenBtn) quickGenBtn.addEventListener("click", () => triggerGenerate(false));
+  if (regenBtn) regenBtn.addEventListener("click", () => triggerGenerate(true));
+
+  const addCustomBtn = document.getElementById("itin-add-custom-btn");
+  if (addCustomBtn) {
+    addCustomBtn.addEventListener("click", addCustomStopToItinerary);
+  }
+
+  if (savePlanBtn) {
+    savePlanBtn.addEventListener("click", saveCurrentItineraryPlan);
+  }
+
+  const startTimeInput = document.getElementById("plan-start-time");
+  if (startTimeInput) {
+    startTimeInput.addEventListener("change", () => {
+      if (currentGeneratedPlan && Array.isArray(currentGeneratedPlan.stops)) {
+        recalculateItinerarySchedule(currentGeneratedPlan);
+        renderGeneratedItinerary(currentGeneratedPlan);
+      }
+    });
+  }
+
+  loadTrackedPlans();
+}
+
+async function ensureCoordinatesForLocation() {
+  const placeText = locationInput.value.trim();
+  if (state.lat && state.lng && (!placeText || placeText === state.locationName)) {
+    return true;
+  }
+  if (!placeText) {
+    alert("Please enter a location or click GPS first.");
+    return false;
+  }
+  showLoading("Resolving location...");
+  try {
+    const res = await fetch(`/api/geocode?place=${encodeURIComponent(placeText)}`);
+    const data = await res.json();
+    hideLoading();
+    if (data.matches && data.matches.length > 0) {
+      const match = data.matches[0];
+      setLocation(match.lat, match.lng, match.formatted_address);
+      return true;
+    }
+    alert("Location not found. Please pick from suggested matches or use GPS.");
+    return false;
+  } catch (e) {
+    hideLoading();
+    alert("Error locating place. Please try again.");
+    return false;
+  }
+}
+
+function switchItinTab(tab) {
+  const tabBuild = document.getElementById("itin-tab-build");
+  const tabTrack = document.getElementById("itin-tab-track");
+  const buildView = document.getElementById("itin-build-view");
+  const trackView = document.getElementById("itin-track-view");
+
+  if (tabBuild) tabBuild.classList.toggle("active", tab === "build");
+  if (tabTrack) tabTrack.classList.toggle("active", tab === "track");
+  if (buildView) buildView.classList.toggle("hidden", tab !== "build");
+  if (trackView) trackView.classList.toggle("hidden", tab !== "track");
+}
+
+function renderGeneratedItinerary(plan) {
+  const emptyBox = document.getElementById("itin-empty-generate");
+  const contentBox = document.getElementById("itin-builder-content");
+  const titleInput = document.getElementById("plan-title-input");
+  const timeline = document.getElementById("itin-generated-stops");
+  const statusEl = document.getElementById("itin-save-status");
+
+  if (emptyBox) emptyBox.classList.add("hidden");
+  if (contentBox) contentBox.classList.remove("hidden");
+  if (statusEl) statusEl.classList.add("hidden");
+  if (titleInput) titleInput.value = plan.title || "My Budget Day Plan";
+
+  if (!timeline) return;
+  if (!plan.stops || plan.stops.length === 0) {
+    timeline.innerHTML = `<p class="drawer-empty">No matching budget spots found for a full-day plan here. Try increasing your radius or budget tier.</p>`;
+    return;
+  }
+
+  timeline.innerHTML = plan.stops
+    .map((s, idx) => {
+      const alts = Array.isArray(s.alternatives) ? s.alternatives : [];
+      const altSelectHtml =
+        alts.length > 1
+          ? `<select class="itin-alt-select" onchange="swapItineraryStop(${idx}, this.value)" title="Swap with another nearby place">
+              ${alts
+                .map(
+                  (alt) =>
+                    `<option value="${escapeHtml(alt.id)}" ${alt.id === s.id ? "selected" : ""}>🔄 Swap: ${escapeHtml(alt.name)} (⭐ ${alt.rating || "N/A"})</option>`
+                )
+                .join("")}
+            </select>`
+          : "";
+
+      return `
+      <div class="itin-stop-row" draggable="true" data-stop-idx="${idx}"
+           ondragstart="onItinDragStart(event, ${idx})"
+           ondragover="onItinDragOver(event)"
+           ondragleave="onItinDragLeave(event)"
+           ondrop="onItinDrop(event, ${idx})"
+           ondragend="onItinDragEnd(event)">
+        <div class="itin-drag-handle" title="Drag to reorder">
+          <i class="fa-solid fa-grip-vertical"></i>
+        </div>
+        <div style="flex:1;min-width:0;">
+          <div class="itin-stop-time">${s.slot_icon || "📍"} ${escapeHtml(s.time_slot)} • ${escapeHtml(s.slot_title)}</div>
+          <div class="itin-stop-name">${idx + 1}. ${escapeHtml(s.name)}</div>
+          <div class="itin-stop-meta">
+            ${escapeHtml(s.category || "Place")} • ${s.price_symbol || "$"} • ⭐ ${s.rating || "N/A"}
+            ${s.travel_from_prev_mins > 0 ? ` • 🚗 ~${s.travel_from_prev_mins} min (${s.travel_from_prev_km} km from prev)` : ""}
+          </div>
+          ${altSelectHtml}
+        </div>
+        <div class="itin-stop-actions">
+          ${s.google_maps_url ? `<a href="${s.google_maps_url}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Maps ↗</a>` : ""}
+          <button type="button" class="btn btn-outline btn-sm" onclick="removeItineraryStop(${idx})" title="Remove this stop">
+            <i class="fa-solid fa-trash"></i>
+          </button>
+        </div>
+      </div>
+    `;
+    })
+    .join("");
+}
+
+const SERIAL_SLOT_TEMPLATE = [
+  { slot_title: "Morning Breakfast & Coffee", slot_icon: "☕", duration_mins: 60 },
+  { slot_title: "Morning Sightseeing", slot_icon: "🏛️", duration_mins: 120 },
+  { slot_title: "Budget Lunch", slot_icon: "🍽️", duration_mins: 75 },
+  { slot_title: "Afternoon Local Gem", slot_icon: "💎", duration_mins: 90 },
+  { slot_title: "Evening Dinner", slot_icon: "🌙", duration_mins: 90 },
+];
+
+let draggedItinIndex = null;
+
+window.onItinDragStart = function (e, idx) {
+  if (e.target.closest("select, button, a, input")) {
+    e.preventDefault();
+    return;
+  }
+  draggedItinIndex = idx;
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", String(idx));
+  e.currentTarget.classList.add("dragging");
+};
+
+window.onItinDragOver = function (e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  e.currentTarget.classList.add("drag-over");
+};
+
+window.onItinDragLeave = function (e) {
+  e.currentTarget.classList.remove("drag-over");
+};
+
+window.onItinDrop = function (e, targetIdx) {
+  e.preventDefault();
+  e.currentTarget.classList.remove("drag-over");
+  if (draggedItinIndex === null || draggedItinIndex === targetIdx) return;
+  if (!currentGeneratedPlan || !Array.isArray(currentGeneratedPlan.stops)) return;
+
+  const stops = currentGeneratedPlan.stops;
+  const [moved] = stops.splice(draggedItinIndex, 1);
+  stops.splice(targetIdx, 0, moved);
+  draggedItinIndex = null;
+
+  recalculateItinerarySchedule(currentGeneratedPlan);
+  renderGeneratedItinerary(currentGeneratedPlan);
+};
+
+window.onItinDragEnd = function (e) {
+  draggedItinIndex = null;
+  document.querySelectorAll(".itin-stop-row").forEach((el) => {
+    el.classList.remove("dragging", "drag-over");
+  });
+};
+
+function formatMinutesTo12h(totalMinutes) {
+  const wrapped = ((totalMinutes % 1440) + 1440) % 1440;
+  const h = Math.floor(wrapped / 60);
+  const m = wrapped % 60;
+  const period = h < 12 ? "AM" : "PM";
+  const displayH = h % 12 || 12;
+  return `${String(displayH).padStart(2, "0")}:${String(m).padStart(2, "0")} ${period}`;
+}
+
+function haversineKmJs(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371.0;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function recalculateItinerarySchedule(plan) {
+  if (!plan || !Array.isArray(plan.stops)) return;
+  const startTimeStr = document.getElementById("plan-start-time")?.value || "09:00";
+  const [sh, sm] = startTimeStr.split(":").map((n) => parseInt(n, 10));
+  let currentMinutes = Number.isFinite(sh) && Number.isFinite(sm) ? sh * 60 + sm : 9 * 60;
+
+  let prevLat = state.lat;
+  let prevLng = state.lng;
+  let totalDist = 0;
+
+  plan.stops.forEach((stop, i) => {
+    const slotMeta = SERIAL_SLOT_TEMPLATE[i] || {
+      slot_title: stop.slot_title === "Custom Stop" ? "Custom Stop" : `Stop ${i + 1}`,
+      slot_icon: stop.slot_icon || "📍",
+      duration_mins: stop.duration_mins || 60,
+    };
+
+    const loc = stop.location || {};
+    const cLat = loc.latitude;
+    const cLng = loc.longitude;
+    let distKm = 0;
+    let travelMins = 0;
+
+    if (i > 0 && cLat != null && cLng != null && prevLat != null && prevLng != null) {
+      distKm = Math.round(haversineKmJs(prevLat, prevLng, cLat, cLng) * 100) / 100;
+      travelMins = distKm > 0.3 ? Math.max(5, Math.round((distKm / 18.0) * 60)) : 5;
+      currentMinutes += travelMins;
+      totalDist += distKm;
+    }
+
+    const dur = slotMeta.duration_mins;
+    stop.step = i + 1;
+    stop.slot_title = slotMeta.slot_title;
+    stop.slot_icon = slotMeta.slot_icon;
+    stop.duration_mins = dur;
+    stop.travel_from_prev_km = distKm;
+    stop.travel_from_prev_mins = travelMins;
+    stop.time_slot = `${formatMinutesTo12h(currentMinutes)} – ${formatMinutesTo12h(currentMinutes + dur)}`;
+
+    currentMinutes += dur;
+    if (cLat != null && cLng != null) {
+      prevLat = cLat;
+      prevLng = cLng;
+    }
+  });
+
+  plan.total_distance_km = Math.round(totalDist * 100) / 100;
+}
+
+window.swapItineraryStop = function (stopIndex, altId) {
+  if (!currentGeneratedPlan || !currentGeneratedPlan.stops[stopIndex]) return;
+  const stop = currentGeneratedPlan.stops[stopIndex];
+  const chosen = (stop.alternatives || []).find((a) => a.id === altId);
+  if (!chosen) return;
+
+  currentGeneratedPlan.stops[stopIndex] = {
+    ...stop,
+    id: chosen.id,
+    name: chosen.name,
+    address: chosen.address,
+    category: chosen.category,
+    rating: chosen.rating,
+    price_symbol: chosen.price_symbol || "$",
+    price_level: chosen.price_level || "Budget",
+    google_maps_url: chosen.google_maps_url,
+    location: chosen.location || stop.location,
+  };
+  renderGeneratedItinerary(currentGeneratedPlan);
+};
+
+window.removeItineraryStop = function (stopIndex) {
+  if (!currentGeneratedPlan || !Array.isArray(currentGeneratedPlan.stops)) return;
+  currentGeneratedPlan.stops.splice(stopIndex, 1);
+  recalculateItinerarySchedule(currentGeneratedPlan);
+  renderGeneratedItinerary(currentGeneratedPlan);
+};
+
+function addCustomStopToItinerary() {
+  if (!currentGeneratedPlan) {
+    currentGeneratedPlan = {
+      title: `Day Plan in ${state.locationName || "My Area"}`,
+      location_name: state.locationName || "My Area",
+      stops: [],
+    };
+  }
+  const nameInput = document.getElementById("custom-stop-name");
+  const timeInput = document.getElementById("custom-stop-time");
+  const name = nameInput?.value.trim();
+  const timeSlot = timeInput?.value.trim() || "Custom Time";
+  if (!name) {
+    alert("Please enter a custom place or activity name.");
+    return;
+  }
+
+  currentGeneratedPlan.stops.push({
+    step: currentGeneratedPlan.stops.length + 1,
+    slot_title: "Custom Stop",
+    slot_icon: "✨",
+    time_slot: timeSlot,
+    duration_mins: 60,
+    travel_from_prev_km: 0,
+    travel_from_prev_mins: 0,
+    id: `custom_${Date.now()}`,
+    name,
+    address: state.locationName || "Custom Location",
+    category: "Custom",
+    rating: "Custom",
+    price_symbol: "$",
+    price_level: "Budget",
+    google_maps_url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}`,
+    location: state.lat && state.lng ? { latitude: state.lat, longitude: state.lng } : null,
+    alternatives: [],
+  });
+  if (nameInput) nameInput.value = "";
+  renderGeneratedItinerary(currentGeneratedPlan);
+}
+
+async function saveCurrentItineraryPlan() {
+  if (!currentGeneratedPlan || !currentGeneratedPlan.stops || currentGeneratedPlan.stops.length === 0) {
+    alert("Generate a day plan first before saving.");
+    return;
+  }
+
+  const title = document.getElementById("plan-title-input")?.value.trim() || currentGeneratedPlan.title;
+  const tripDate = document.getElementById("plan-trip-date")?.value;
+  const startTime = document.getElementById("plan-start-time")?.value || "09:00";
+  const statusEl = document.getElementById("itin-save-status");
+
+  if (!tripDate) {
+    alert("Please pick a calendar date for your plan.");
+    return;
+  }
+
+  if (authToken) {
+    try {
+      const res = await fetch("/api/itineraries", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          title,
+          location_name: currentGeneratedPlan.location_name || state.locationName || "Selected Area",
+          trip_date: tripDate,
+          start_time: startTime,
+          stops: currentGeneratedPlan.stops,
+          completed_stops: [],
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to save itinerary");
+      const data = await res.json();
+      if (statusEl) {
+        const modeNote = data.smtp_configured
+          ? "3 email reminders (36h, 12h, 4h before) scheduled to your login email!"
+          : "Saved! 3 reminders (36h, 12h, 4h before) scheduled (configure SMTP in .env for live email delivery).";
+        statusEl.textContent = `✅ ${modeNote}`;
+        statusEl.classList.remove("hidden");
+      }
+      await loadTrackedPlans();
+      return;
+    } catch (e) {
+      alert("Could not save to cloud right now. Saving locally instead.");
+    }
+  }
+
+  // Local fallback if not signed in
+  const localPlans = JSON.parse(localStorage.getItem(LOCAL_PLANS_KEY) || "[]");
+  localPlans.push({
+    id: `local_${Date.now()}`,
+    title,
+    location_name: currentGeneratedPlan.location_name || state.locationName || "Selected Area",
+    trip_date: tripDate,
+    start_time: startTime,
+    stops: currentGeneratedPlan.stops,
+    completed_stops: [],
+    reminders: [
+      { hours_before: 36, status: "sign_in_for_email" },
+      { hours_before: 12, status: "sign_in_for_email" },
+      { hours_before: 4, status: "sign_in_for_email" },
+    ],
+  });
+  localStorage.setItem(LOCAL_PLANS_KEY, JSON.stringify(localPlans));
+  if (statusEl) {
+    statusEl.textContent = "✅ Saved locally for tracking! Sign in anytime to enable 36h/12h/4h email reminders.";
+    statusEl.classList.remove("hidden");
+  }
+  loadTrackedPlans();
+}
+
+async function loadTrackedPlans() {
+  const localPlans = JSON.parse(localStorage.getItem(LOCAL_PLANS_KEY) || "[]");
+  let cloudPlans = [];
+
+  if (authToken) {
+    try {
+      const res = await fetch("/api/itineraries", {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        cloudPlans = data.itineraries || [];
+      }
+    } catch (e) {
+      // Offline
+    }
+  }
+
+  trackedPlans = [...cloudPlans, ...localPlans];
+  const badge = document.getElementById("plans-count-badge");
+  if (badge) badge.textContent = trackedPlans.length;
+  renderTrackedPlans();
+}
+
+function renderTrackedPlans() {
+  const container = document.getElementById("tracked-plans-list");
+  if (!container) return;
+
+  if (trackedPlans.length === 0) {
+    container.innerHTML = `<p class="drawer-empty">No saved plans yet. Click "Plan Full Day" to build a schedule and pick a calendar date!</p>`;
+    return;
+  }
+
+  container.innerHTML = trackedPlans
+    .map((plan) => {
+      const total = (plan.stops || []).length;
+      const doneList = plan.completed_stops || [];
+      const pct = total > 0 ? Math.round((doneList.length / total) * 100) : 0;
+      const isCloud = typeof plan.id === "number";
+
+      const reminderBadges = (plan.reminders || [])
+        .map((r) => `<span class="itin-rem-pill">🔔 ${r.hours_before}h: ${r.status}</span>`)
+        .join(" ");
+
+      const stopsHtml = (plan.stops || [])
+        .map((s) => {
+          const checked = doneList.includes(s.step);
+          return `
+            <label class="tracked-stop-check ${checked ? "done" : ""}">
+              <input type="checkbox" ${checked ? "checked" : ""} onchange="togglePlanStopProgress('${plan.id}', ${s.step}, this.checked)" />
+              <span><strong>${escapeHtml(s.time_slot)}</strong> — ${escapeHtml(s.name)}</span>
+            </label>
+          `;
+        })
+        .join("");
+
+      return `
+        <div class="tracked-plan-card">
+          <div class="tracked-plan-header">
+            <div>
+              <div class="tracked-plan-date">📅 ${escapeHtml(plan.trip_date)} at ${escapeHtml(plan.start_time)} • ${isCloud ? "☁️ Cloud Synced" : "📱 Local"}</div>
+              <h4 style="color:#f8fafc;margin-top:0.2rem;">${escapeHtml(plan.title)}</h4>
+            </div>
+            <span class="badge badge-category">${doneList.length}/${total} done (${pct}%)</span>
+          </div>
+          <div class="tracked-progress-bar">
+            <div class="tracked-progress-fill" style="width:${pct}%"></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.65rem;">
+            ${reminderBadges}
+          </div>
+          <div>${stopsHtml}</div>
+          <div class="tracked-plan-actions">
+            ${isCloud ? `<button type="button" class="btn btn-outline btn-sm" onclick="sendTestPlanReminder(${plan.id})"><i class="fa-solid fa-envelope"></i> Test Reminder</button>` : ""}
+            <button type="button" class="btn btn-outline btn-sm" onclick="deleteTrackedPlan('${plan.id}')"><i class="fa-solid fa-trash"></i> Delete</button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+window.togglePlanStopProgress = async function (planId, stepNum, isDone) {
+  const plan = trackedPlans.find((p) => String(p.id) === String(planId));
+  if (!plan) return;
+
+  const set = new Set(plan.completed_stops || []);
+  if (isDone) set.add(stepNum);
+  else set.delete(stepNum);
+  plan.completed_stops = Array.from(set);
+
+  if (typeof plan.id === "number" && authToken) {
+    await fetch(`/api/itineraries/${plan.id}/progress`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({ completed_stops: plan.completed_stops }),
+    }).catch(() => {});
+  } else {
+    const localPlans = JSON.parse(localStorage.getItem(LOCAL_PLANS_KEY) || "[]");
+    const target = localPlans.find((p) => String(p.id) === String(planId));
+    if (target) {
+      target.completed_stops = plan.completed_stops;
+      localStorage.setItem(LOCAL_PLANS_KEY, JSON.stringify(localPlans));
+    }
+  }
+  renderTrackedPlans();
+};
+
+window.sendTestPlanReminder = async function (planId) {
+  if (!authToken) return;
+  try {
+    const res = await fetch(`/api/itineraries/${planId}/test-reminder`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const data = await res.json();
+    alert(`${data.subject || "Reminder"}\n\nStatus: ${data.status}\n${data.detail}`);
+  } catch (e) {
+    alert("Could not trigger test reminder.");
+  }
+};
+
+window.deleteTrackedPlan = async function (planId) {
+  const isCloud = !String(planId).startsWith("local_");
+  if (isCloud && authToken) {
+    await fetch(`/api/itineraries/${planId}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${authToken}` },
+    }).catch(() => {});
+  } else {
+    const localPlans = JSON.parse(localStorage.getItem(LOCAL_PLANS_KEY) || "[]").filter(
+      (p) => String(p.id) !== String(planId)
+    );
+    localStorage.setItem(LOCAL_PLANS_KEY, JSON.stringify(localPlans));
+  }
+  loadTrackedPlans();
+};
