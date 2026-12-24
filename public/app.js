@@ -1368,7 +1368,41 @@ async function syncBucketListWithCloud() {
   } catch (e) {
     // Offline: localStorage remains intact
   }
+  await syncLocalItinerariesToCloud();
   loadTrackedPlans();
+}
+
+async function syncLocalItinerariesToCloud() {
+  if (!authToken) return;
+  const localPlans = JSON.parse(localStorage.getItem(LOCAL_PLANS_KEY) || "[]");
+  if (!Array.isArray(localPlans) || localPlans.length === 0) return;
+
+  const remaining = [];
+  for (const plan of localPlans) {
+    try {
+      const res = await fetch("/api/itineraries", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          title: plan.title || "My Saved Plan",
+          location_name: plan.location_name || "Selected Area",
+          trip_date: plan.trip_date,
+          start_time: plan.start_time || "09:00",
+          stops: plan.stops || [],
+          completed_stops: plan.completed_stops || [],
+        }),
+      });
+      if (!res.ok) {
+        remaining.push(plan);
+      }
+    } catch (e) {
+      remaining.push(plan);
+    }
+  }
+  localStorage.setItem(LOCAL_PLANS_KEY, JSON.stringify(remaining));
 }
 
 // --- Full Day Itinerary Planner, Calendar & 36h/12h/4h Reminders ---
