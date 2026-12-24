@@ -1,20 +1,46 @@
 import uuid
+import sqlite3
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 from app.main import app
+from app.services.user_store import DB_PATH
 
 client = TestClient(app)
 
 
-def test_register_login_and_me_flow():
-    email = f"traveler_{uuid.uuid4().hex[:8]}@example.com"
+def _register_and_verify(name: str, email: str, password: str) -> str:
+    """Helper to register a user, verify via /api/auth/verify, and return login JWT."""
     reg = client.post(
         "/api/auth/register",
-        json={"name": "Ojas Test", "email": email, "password": "secret123"},
+        json={"name": name, "email": email, "password": password},
     )
     assert reg.status_code == 201
-    reg_data = reg.json()
-    assert reg_data["user"]["email"] == email
-    token = reg_data["access_token"]
+    assert reg.json()["verification_required"] is True
+
+    # Unverified login must be blocked with 403
+    blocked = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert blocked.status_code == 403
+
+    # Fetch verification token from SQLite
+    conn = sqlite3.connect(DB_PATH)
+    row = conn.execute("SELECT verification_token FROM users WHERE email = ?", (email,)).fetchone()
+    conn.close()
+    assert row and row[0]
+
+    with patch("app.routers.auth.send_welcome_email") as mock_welcome:
+        verify_resp = client.get(f"/api/auth/verify?token={row[0]}")
+        assert verify_resp.status_code == 200
+        assert "Email Verified" in verify_resp.text
+        mock_welcome.assert_called_once_with(email, name)
+
+    login = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert login.status_code == 200
+    return login.json()["access_token"]
+
+
+def test_register_login_and_me_flow():
+    email = f"traveler_{uuid.uuid4().hex[:8]}@example.com"
+    token = _register_and_verify("Ojas Test", email, "secret123")
 
     # Duplicate email returns 409
     dup = client.post(
@@ -22,14 +48,6 @@ def test_register_login_and_me_flow():
         json={"name": "Ojas Test", "email": email, "password": "secret123"},
     )
     assert dup.status_code == 409
-
-    # Login succeeds
-    login = client.post(
-        "/api/auth/login",
-        json={"email": email, "password": "secret123"},
-    )
-    assert login.status_code == 200
-    assert login.json()["user"]["name"] == "Ojas Test"
 
     # Wrong password returns 401
     bad_login = client.post(
@@ -46,11 +64,7 @@ def test_register_login_and_me_flow():
 
 def test_bucket_list_cloud_sync_and_crud():
     email = f"sync_{uuid.uuid4().hex[:8]}@example.com"
-    reg = client.post(
-        "/api/auth/register",
-        json={"name": "Sync User", "email": email, "password": "password123"},
-    )
-    token = reg.json()["access_token"]
+    token = _register_and_verify("Sync User", email, "password123")
     headers = {"Authorization": f"Bearer {token}"}
 
     # Unauthenticated bucket list request fails with 401

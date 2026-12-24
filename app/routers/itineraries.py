@@ -5,7 +5,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from app.services.auth import get_current_user
 from app.services.itinerary_planner import generate_day_itinerary
-from app.services.email_service import send_reminder_email, is_smtp_configured
+from app.services.email_service import (
+    send_confirmation_email,
+    send_reminder_email,
+    is_smtp_configured,
+)
 from app.services.user_store import (
     create_itinerary,
     get_itineraries,
@@ -108,8 +112,17 @@ async def save_itinerary(
         stops=payload.stops,
         completed_stops=payload.completed_stops,
     )
+    confirmation_email = send_confirmation_email(
+        to_email=current_user["email"],
+        user_name=current_user.get("name", ""),
+        plan_title=payload.title,
+        trip_date=payload.trip_date,
+        start_time=payload.start_time,
+        stops=payload.stops,
+    )
     return {
         "itinerary": plan,
+        "confirmation_email": confirmation_email,
         "smtp_configured": is_smtp_configured(),
     }
 

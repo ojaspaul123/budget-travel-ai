@@ -1431,6 +1431,16 @@ input[type="range"] {
   font-size: 0.83rem;
 }
 
+.auth-success {
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
 /* =========================================================
    FULL ITINERARY PLANNER & CALENDAR TRACKER
    ========================================================= */

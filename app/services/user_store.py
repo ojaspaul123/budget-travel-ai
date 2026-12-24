@@ -1,5 +1,6 @@
 import json
 import os
+import secrets
 import sqlite3
 import time
 from threading import Lock
@@ -44,6 +45,8 @@ def init_db() -> None:
                     name TEXT NOT NULL,
                     email TEXT NOT NULL UNIQUE,
                     password_hash TEXT NOT NULL,
+                    is_verified INTEGER NOT NULL DEFAULT 0,
+                    verification_token TEXT,
                     created_at INTEGER NOT NULL
                 );
 
@@ -85,6 +88,13 @@ def init_db() -> None:
                 """
             )
             conn.commit()
+            # Safe migration for existing local databases
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "is_verified" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 1")
+            if "verification_token" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN verification_token TEXT")
+            conn.commit()
         finally:
             conn.close()
 
@@ -93,21 +103,54 @@ init_db()
 
 
 def create_user(name: str, email: str, password: str) -> Optional[Dict[str, Any]]:
-    """Register a new user. Returns None if email already exists."""
+    """Register a new unverified user with a verification token. Returns None if email exists."""
     norm_email = email.strip().lower()
     pw_hash = hash_password(password)
+    verify_token = secrets.token_urlsafe(32)
     now = int(time.time())
     with _db_lock:
         conn = _get_conn()
         try:
             cur = conn.execute(
-                "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
-                (name.strip(), norm_email, pw_hash, now),
+                """
+                INSERT INTO users (name, email, password_hash, is_verified, verification_token, created_at)
+                VALUES (?, ?, ?, 0, ?, ?)
+                """,
+                (name.strip(), norm_email, pw_hash, verify_token, now),
             )
             conn.commit()
-            return {"id": cur.lastrowid, "name": name.strip(), "email": norm_email}
+            return {
+                "id": cur.lastrowid,
+                "name": name.strip(),
+                "email": norm_email,
+                "is_verified": False,
+                "verification_token": verify_token,
+            }
         except sqlite3.IntegrityError:
             return None
+        finally:
+            conn.close()
+
+
+def verify_user_by_token(token: str) -> Optional[Dict[str, Any]]:
+    """Mark a user as verified by token. Returns user dict or None if invalid."""
+    if not token:
+        return None
+    with _db_lock:
+        conn = _get_conn()
+        try:
+            row = conn.execute(
+                "SELECT id, name, email, is_verified FROM users WHERE verification_token = ?",
+                (token,),
+            ).fetchone()
+            if not row:
+                return None
+            conn.execute(
+                "UPDATE users SET is_verified = 1, verification_token = NULL WHERE id = ?",
+                (row["id"],),
+            )
+            conn.commit()
+            return {"id": row["id"], "name": row["name"], "email": row["email"]}
         finally:
             conn.close()
 
@@ -119,12 +162,17 @@ def authenticate_user(email: str, password: str) -> Optional[Dict[str, Any]]:
         conn = _get_conn()
         try:
             row = conn.execute(
-                "SELECT id, name, email, password_hash FROM users WHERE email = ?",
+                "SELECT id, name, email, password_hash, is_verified FROM users WHERE email = ?",
                 (norm_email,),
             ).fetchone()
             if not row or not verify_password(password, row["password_hash"]):
                 return None
-            return {"id": row["id"], "name": row["name"], "email": row["email"]}
+            return {
+                "id": row["id"],
+                "name": row["name"],
+                "email": row["email"],
+                "is_verified": bool(row["is_verified"]),
+            }
         finally:
             conn.close()
 
@@ -160,6 +208,13 @@ def upsert_saved_place(user_id: int, place_id: str, place_data: Dict[str, Any]) 
                 (user_id, place_id, payload, now),
             )
             conn.commit()
+            # Safe migration for existing local databases
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "is_verified" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 1")
+            if "verification_token" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN verification_token TEXT")
+            conn.commit()
         finally:
             conn.close()
 
@@ -173,6 +228,13 @@ def delete_saved_place(user_id: int, place_id: str) -> None:
                 (user_id, place_id),
             )
             conn.commit()
+            # Safe migration for existing local databases
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "is_verified" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 1")
+            if "verification_token" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN verification_token TEXT")
+            conn.commit()
         finally:
             conn.close()
 
@@ -182,6 +244,13 @@ def clear_saved_places(user_id: int) -> None:
         conn = _get_conn()
         try:
             conn.execute("DELETE FROM saved_places WHERE user_id = ?", (user_id,))
+            conn.commit()
+            # Safe migration for existing local databases
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "is_verified" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 1")
+            if "verification_token" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN verification_token TEXT")
             conn.commit()
         finally:
             conn.close()
@@ -396,6 +465,13 @@ def mark_reminder_status(reminder_id: int, status: str) -> None:
                 "UPDATE itinerary_reminders SET status = ?, sent_at = ? WHERE id = ?",
                 (status, now, reminder_id),
             )
+            conn.commit()
+            # Safe migration for existing local databases
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "is_verified" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN is_verified INTEGER NOT NULL DEFAULT 1")
+            if "verification_token" not in cols:
+                conn.execute("ALTER TABLE users ADD COLUMN verification_token TEXT")
             conn.commit()
         finally:
             conn.close()

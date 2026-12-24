@@ -119,12 +119,22 @@ def test_itinerary_rejects_far_away_places_and_supports_randomize():
 
 
 def test_save_itinerary_schedules_36h_12h_4h_reminders_and_tracks_progress():
+    import sqlite3
+    from app.services.user_store import DB_PATH
+
     email = f"planner_{uuid.uuid4().hex[:8]}@example.com"
     reg = client.post(
         "/api/auth/register",
         json={"name": "Trip Planner", "email": email, "password": "password123"},
     )
-    token = reg.json()["access_token"]
+    assert reg.status_code == 201
+    conn = sqlite3.connect(DB_PATH)
+    verify_token = conn.execute("SELECT verification_token FROM users WHERE email = ?", (email,)).fetchone()[0]
+    conn.close()
+    assert client.get(f"/api/auth/verify?token={verify_token}").status_code == 200
+
+    login = client.post("/api/auth/login", json={"email": email, "password": "password123"})
+    token = login.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # Schedule trip 3 days from now so all 3 reminders (36h, 12h, 4h) are in the future
@@ -148,7 +158,9 @@ def test_save_itinerary_schedules_36h_12h_4h_reminders_and_tracks_progress():
         headers=headers,
     )
     assert save_resp.status_code == 201
-    plan = save_resp.json()["itinerary"]
+    save_body = save_resp.json()
+    assert save_body["confirmation_email"]["status"] in ("simulated", "sent")
+    plan = save_body["itinerary"]
     assert len(plan["reminders"]) == 3
     hours = sorted([r["hours_before"] for r in plan["reminders"]], reverse=True)
     assert hours == [36, 12, 4]

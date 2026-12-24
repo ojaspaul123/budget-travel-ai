@@ -1251,6 +1251,17 @@ function initAuth() {
         return;
       }
 
+      if (data.verification_required) {
+        setAuthMode("login");
+        const emailField = document.getElementById("auth-email");
+        if (emailField && data.user?.email) emailField.value = data.user.email;
+        showAuthSuccess(
+          data.message ||
+            "Verification email sent! Please open your inbox, click the link, and then sign in."
+        );
+        return;
+      }
+
       authToken = data.access_token;
       authUser = data.user;
       localStorage.setItem(AUTH_TOKEN_KEY, authToken);
@@ -1295,6 +1306,7 @@ function setAuthMode(mode) {
 }
 
 function showAuthError(msg) {
+  hideAuthSuccess();
   const errEl = document.getElementById("auth-error");
   if (!errEl) return;
   errEl.textContent = msg;
@@ -1304,6 +1316,19 @@ function showAuthError(msg) {
 function hideAuthError() {
   const errEl = document.getElementById("auth-error");
   if (errEl) errEl.classList.add("hidden");
+}
+
+function showAuthSuccess(msg) {
+  hideAuthError();
+  const okEl = document.getElementById("auth-success");
+  if (!okEl) return;
+  okEl.textContent = msg;
+  okEl.classList.remove("hidden");
+}
+
+function hideAuthSuccess() {
+  const okEl = document.getElementById("auth-success");
+  if (okEl) okEl.classList.add("hidden");
 }
 
 function renderAuthNavbar() {
@@ -1856,9 +1881,10 @@ async function saveCurrentItineraryPlan() {
       if (!res.ok) throw new Error("Failed to save itinerary");
       const data = await res.json();
       if (statusEl) {
-        const modeNote = data.smtp_configured
-          ? "3 email reminders (36h, 12h, 4h before) scheduled to your login email!"
-          : "Saved! 3 reminders (36h, 12h, 4h before) scheduled (configure SMTP in .env for live email delivery).";
+        const confSent = data.confirmation_email && data.confirmation_email.sent;
+        const modeNote = confSent
+          ? "Confirmation email sent & 3 reminders (36h, 12h, 4h before) scheduled to your login email!"
+          : "Saved! Confirmation & 3 reminders (36h, 12h, 4h before) scheduled (configure SMTP in .env for live email delivery).";
         statusEl.textContent = `✅ ${modeNote}`;
         statusEl.classList.remove("hidden");
       }
