@@ -31,6 +31,11 @@
         <span class="brand-name">Budget Travel <span class="gradient-text">AI</span></span>
       </div>
       <div class="nav-actions">
+        <button id="open-plans-btn" type="button" class="btn btn-outline" title="Plan & track your saved itineraries">
+          <i class="fa-solid fa-calendar-check"></i>
+          <span>Track Plans</span>
+          <span id="plans-count-badge" class="badge-count">0</span>
+        </button>
         <button id="open-saved-btn" class="btn btn-outline" title="View saved places">
           <i class="fa-solid fa-heart"></i>
           <span>Saved Spots</span>
@@ -115,10 +120,14 @@
         </div>
 
         <!-- Submit Button -->
-        <div class="form-group submit-group">
+        <div class="form-group submit-group submit-actions-row">
           <button type="submit" id="search-btn" class="btn btn-primary">
             <i class="fa-solid fa-sparkles"></i>
             <span>Explore Budget Places</span>
+          </button>
+          <button type="button" id="generate-day-plan-btn" class="btn btn-secondary" title="Auto-build a full time-slotted day itinerary with calendar & email reminders">
+            <i class="fa-solid fa-calendar-plus"></i>
+            <span>Plan Full Day</span>
           </button>
         </div>
       </form>
@@ -346,6 +355,87 @@
           <i class="fa-solid fa-right-to-bracket"></i> <span>Sign In & Sync</span>
         </button>
       </form>
+    </div>
+  </div>
+
+  <!-- Full Day Itinerary & Calendar Tracker Modal -->
+  <div id="itinerary-modal-backdrop" class="auth-modal-backdrop hidden">
+    <div id="itinerary-modal" class="itinerary-modal" role="dialog" aria-modal="true" aria-labelledby="itinerary-modal-title">
+      <div class="auth-modal-header">
+        <h3 id="itinerary-modal-title"><i class="fa-solid fa-calendar-days"></i> Full Itinerary Planner & Tracker</h3>
+        <button type="button" id="itinerary-close-btn" class="btn-close" title="Close">&times;</button>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" id="itin-tab-build" class="auth-tab active">🗓️ Day Plan & Schedule</button>
+        <button type="button" id="itin-tab-track" class="auth-tab">✅ Track My Plans</button>
+      </div>
+
+      <!-- Tab 1: Build & Schedule -->
+      <div id="itin-build-view" class="itin-view">
+        <div id="itin-empty-generate" class="itin-empty-box">
+          <p>Generate a time-slotted full-day itinerary around your chosen location, pick a calendar date, and get automatic email reminders.</p>
+          <button type="button" id="itin-quick-gen-btn" class="btn btn-primary">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> Generate Day Plan for Current Location
+          </button>
+        </div>
+
+        <div id="itin-builder-content" class="hidden">
+          <div class="itin-schedule-grid">
+            <div class="form-group">
+              <label for="plan-title-input">Plan Title</label>
+              <input type="text" id="plan-title-input" placeholder="e.g. Weekend Food & Sights" />
+            </div>
+            <div class="form-group">
+              <label for="plan-trip-date">Calendar Date</label>
+              <input type="date" id="plan-trip-date" required />
+            </div>
+            <div class="form-group">
+              <label for="plan-start-time">Start Time</label>
+              <input type="time" id="plan-start-time" value="09:00" required />
+            </div>
+          </div>
+
+          <div class="itin-reminders-bar">
+            <span class="itin-rem-label"><i class="fa-solid fa-bell"></i> Email Reminders on Login Mail:</span>
+            <span class="itin-rem-pill">⏰ 36 hours before</span>
+            <span class="itin-rem-pill">⏰ 12 hours before</span>
+            <span class="itin-rem-pill">⏰ 4 hours before</span>
+          </div>
+
+          <div id="itin-generated-stops" class="itin-stops-timeline"></div>
+
+          <!-- Customize: Add Custom Stop -->
+          <div class="itin-custom-add-box">
+            <div class="itin-custom-title"><i class="fa-solid fa-pen-to-square"></i> Customize: Add Your Own Stop</div>
+            <div class="itin-custom-grid">
+              <input type="text" id="custom-stop-name" placeholder="Place or activity name (e.g. Ujjayanta Palace)" />
+              <input type="text" id="custom-stop-time" placeholder="Time (e.g. 05:00 PM – 06:30 PM)" value="05:00 PM – 06:30 PM" />
+              <button type="button" id="itin-add-custom-btn" class="btn btn-outline btn-sm">
+                <i class="fa-solid fa-plus"></i> Add Stop
+              </button>
+            </div>
+          </div>
+
+          <div id="itin-save-status" class="itin-status-msg hidden"></div>
+
+          <div class="itin-footer-actions">
+            <button type="button" id="itin-regenerate-btn" class="btn btn-outline">
+              <i class="fa-solid fa-rotate"></i> Regenerate
+            </button>
+            <button type="button" id="itin-save-plan-btn" class="btn btn-primary">
+              <i class="fa-solid fa-bookmark"></i> Save Plan & Set 3 Reminders
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Track My Plans -->
+      <div id="itin-track-view" class="itin-view hidden">
+        <div id="tracked-plans-list" class="tracked-plans-list">
+          <p class="drawer-empty">No saved plans yet. Generate a day plan and pick a calendar date to start tracking!</p>
+        </div>
+      </div>
     </div>
   </div>
 

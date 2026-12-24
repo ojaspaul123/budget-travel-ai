@@ -55,6 +55,33 @@ def init_db() -> None:
                     PRIMARY KEY (user_id, place_id),
                     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
                 );
+
+                CREATE TABLE IF NOT EXISTS itineraries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    location_name TEXT NOT NULL,
+                    trip_date TEXT NOT NULL,
+                    start_time TEXT NOT NULL,
+                    trip_timestamp INTEGER NOT NULL,
+                    stops_json TEXT NOT NULL,
+                    completed_stops_json TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS itinerary_reminders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    itinerary_id INTEGER NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    email TEXT NOT NULL,
+                    hours_before INTEGER NOT NULL,
+                    remind_at INTEGER NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'scheduled',
+                    sent_at INTEGER,
+                    FOREIGN KEY (itinerary_id) REFERENCES itineraries(id) ON DELETE CASCADE,
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                );
                 """
             )
             conn.commit()
@@ -181,5 +208,194 @@ def sync_saved_places(user_id: int, local_places: Dict[str, Any]) -> Dict[str, A
                 (user_id,),
             ).fetchall()
             return {r["place_id"]: json.loads(r["place_json"]) for r in rows}
+        finally:
+            conn.close()
+
+
+REMINDER_OFFSETS_HOURS = (36, 12, 4)
+
+
+def create_itinerary(
+    user_id: int,
+    email: str,
+    title: str,
+    location_name: str,
+    trip_date: str,
+    start_time: str,
+    trip_timestamp: int,
+    stops: list,
+    completed_stops: Optional[list] = None,
+) -> Dict[str, Any]:
+    """Save an itinerary for a calendar date and schedule 36h, 12h, and 4h email reminders."""
+    now = int(time.time())
+    completed = completed_stops or []
+    with _db_lock:
+        conn = _get_conn()
+        try:
+            cur = conn.execute(
+                """
+                INSERT INTO itineraries (
+                    user_id, title, location_name, trip_date, start_time,
+                    trip_timestamp, stops_json, completed_stops_json, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    user_id,
+                    title,
+                    location_name,
+                    trip_date,
+                    start_time,
+                    trip_timestamp,
+                    json.dumps(stops),
+                    json.dumps(completed),
+                    now,
+                ),
+            )
+            itinerary_id = cur.lastrowid
+
+            reminders = []
+            for hours in REMINDER_OFFSETS_HOURS:
+                remind_at = trip_timestamp - (hours * 3600)
+                status = "scheduled" if remind_at > now else "skipped_past"
+                r_cur = conn.execute(
+                    """
+                    INSERT INTO itinerary_reminders (
+                        itinerary_id, user_id, email, hours_before, remind_at, status
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (itinerary_id, user_id, email, hours, remind_at, status),
+                )
+                reminders.append(
+                    {
+                        "id": r_cur.lastrowid,
+                        "hours_before": hours,
+                        "remind_at": remind_at,
+                        "status": status,
+                        "email": email,
+                    }
+                )
+
+            conn.commit()
+            return {
+                "id": itinerary_id,
+                "title": title,
+                "location_name": location_name,
+                "trip_date": trip_date,
+                "start_time": start_time,
+                "trip_timestamp": trip_timestamp,
+                "stops": stops,
+                "completed_stops": completed,
+                "reminders": reminders,
+                "created_at": now,
+            }
+        finally:
+            conn.close()
+
+
+def get_itineraries(user_id: int) -> list:
+    """Fetch all saved itineraries and their 36h/12h/4h reminder statuses for a user."""
+    with _db_lock:
+        conn = _get_conn()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM itineraries WHERE user_id = ? ORDER BY trip_date ASC, start_time ASC",
+                (user_id,),
+            ).fetchall()
+            plans = []
+            for row in rows:
+                rem_rows = conn.execute(
+                    """
+                    SELECT id, hours_before, remind_at, status, sent_at, email
+                    FROM itinerary_reminders
+                    WHERE itinerary_id = ?
+                    ORDER BY hours_before DESC
+                    """,
+                    (row["id"],),
+                ).fetchall()
+                plans.append(
+                    {
+                        "id": row["id"],
+                        "title": row["title"],
+                        "location_name": row["location_name"],
+                        "trip_date": row["trip_date"],
+                        "start_time": row["start_time"],
+                        "trip_timestamp": row["trip_timestamp"],
+                        "stops": json.loads(row["stops_json"]),
+                        "completed_stops": json.loads(row["completed_stops_json"]),
+                        "reminders": [dict(r) for r in rem_rows],
+                        "created_at": row["created_at"],
+                    }
+                )
+            return plans
+        finally:
+            conn.close()
+
+
+def get_itinerary_by_id(user_id: int, itinerary_id: int) -> Optional[Dict[str, Any]]:
+    for plan in get_itineraries(user_id):
+        if plan["id"] == itinerary_id:
+            return plan
+    return None
+
+
+def update_itinerary_progress(user_id: int, itinerary_id: int, completed_stops: list) -> bool:
+    with _db_lock:
+        conn = _get_conn()
+        try:
+            cur = conn.execute(
+                "UPDATE itineraries SET completed_stops_json = ? WHERE id = ? AND user_id = ?",
+                (json.dumps(completed_stops), itinerary_id, user_id),
+            )
+            conn.commit()
+            return cur.rowcount > 0
+        finally:
+            conn.close()
+
+
+def delete_itinerary(user_id: int, itinerary_id: int) -> bool:
+    with _db_lock:
+        conn = _get_conn()
+        try:
+            conn.execute("DELETE FROM itinerary_reminders WHERE itinerary_id = ? AND user_id = ?", (itinerary_id, user_id))
+            cur = conn.execute("DELETE FROM itineraries WHERE id = ? AND user_id = ?", (itinerary_id, user_id))
+            conn.commit()
+            return cur.rowcount > 0
+        finally:
+            conn.close()
+
+
+def get_due_reminders(now_ts: Optional[int] = None) -> list:
+    now = now_ts if now_ts is not None else int(time.time())
+    with _db_lock:
+        conn = _get_conn()
+        try:
+            rows = conn.execute(
+                """
+                SELECT r.id AS reminder_id, r.itinerary_id, r.user_id, r.email, r.hours_before,
+                       i.title, i.trip_date, i.start_time, i.stops_json, u.name AS user_name
+                FROM itinerary_reminders r
+                JOIN itineraries i ON i.id = r.itinerary_id
+                JOIN users u ON u.id = r.user_id
+                WHERE r.status = 'scheduled' AND r.remind_at <= ?
+                """,
+                (now,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
+
+
+def mark_reminder_status(reminder_id: int, status: str) -> None:
+    now = int(time.time())
+    with _db_lock:
+        conn = _get_conn()
+        try:
+            conn.execute(
+                "UPDATE itinerary_reminders SET status = ?, sent_at = ? WHERE id = ?",
+                (status, now, reminder_id),
+            )
+            conn.commit()
         finally:
             conn.close()

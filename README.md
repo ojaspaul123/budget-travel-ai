@@ -147,7 +147,8 @@ budget-travel-ai/
 │   │   ├── search.py              # POST /api/search (cache + multi-layer fallback)
 │   │   ├── geocode.py             # GET /api/geocode (cached + stale/offline fallback)
 │   │   ├── auth.py                # POST /api/auth/register, /login, GET /api/auth/me
-│   │   └── bucket_list.py         # Cloud bucket-list CRUD & sync endpoints
+│   │   ├── bucket_list.py         # Cloud bucket-list CRUD & sync endpoints
+│   │   └── itineraries.py         # Day itinerary generator, calendar & 36h/12h/4h reminders
 │   └── services/
 │       ├── places_client.py       # Google Places API (New) client
 │       ├── geocode_client.py      # OpenStreetMap Nominatim geocoder
@@ -156,7 +157,9 @@ budget-travel-ai/
 │       ├── ai_recommender.py      # Gemini Flash recommendations + heuristic fallback
 │       ├── cache.py               # Thread-safe TTL + LRU cache with stale rescue
 │       ├── auth.py                # PBKDF2 password hashing & HS256 JWT helpers
-│       └── user_store.py          # SQLite persistence for users & saved places
+│       ├── user_store.py          # SQLite persistence for users, places & itineraries
+│       ├── itinerary_planner.py   # Multi-category day planner with radius filter
+│       └── email_service.py       # SMTP email reminder dispatcher (with local simulation)
 ├── public/
 │   ├── index.html                 # Responsive SPA frontend + Auth modal
 │   ├── style.css                  # Dark glassmorphism UI styles
@@ -165,7 +168,8 @@ budget-travel-ai/
 │   ├── test_api_endpoints.py      # Health & cache endpoint tests
 │   ├── test_auth_and_sync.py      # Auth & bucket-list sync tests
 │   ├── test_cache.py              # TTL, LRU eviction & key normalization tests
-│   └── test_fallback.py           # Stale-cache, Overpass & offline fallback tests
+│   ├── test_fallback.py           # Stale-cache, Overpass & offline fallback tests
+│   └── test_itineraries.py        # Day planner, radius filter & 36h/12h/4h reminder tests
 ├── DOCUMENTATION.md               # Detailed engineering documentation
 ├── Budget_Travel_AI_Documentation.pdf
 ├── generate_pdf.py                # PDF generator for DOCUMENTATION.md
@@ -214,7 +218,7 @@ budget-travel-ai/
 - [x] **Caching**: Thread-safe in-memory TTL caching (2-hr search, 24-hr geocode) with LRU eviction and `/api/cache/stats`
 - [x] **Offline-friendly fallback**: Stale-cache rescue, free OpenStreetMap Overpass backup, and browser `localStorage` snapshot (`bt_last_search`)
 - [x] **User accounts**: JWT authentication (`PBKDF2-SHA256` + `HS256`) with SQLite persistence and cloud bucket-list sync
-- [ ] **Full itinerary planning**: Chain multiple searches into a time-slotted day plan using travel-time estimates between stops
+- [x] **Full itinerary planning**: Multi-category day planner with drag-and-drop reordering, calendar saving, progress tracking, and 36h/12h/4h email reminders
 - [ ] **Reviews & photos**: Surface a top review snippet or photo per place (requires higher-cost Places API tier)
 - [ ] **Multi-language support**: Localized UI and AI recommendation prompts for international travelers
 
