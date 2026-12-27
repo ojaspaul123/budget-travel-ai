@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.fullscreen@2.4.0/Control.FullScreen.css" />
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/style.css?v=20261227" />
 </head>
 <body>
 
@@ -31,6 +31,10 @@
         <span class="brand-name">Budget Travel <span class="gradient-text">AI</span></span>
       </div>
       <div class="nav-actions">
+        <button id="theme-toggle-btn" type="button" class="btn btn-outline btn-theme-toggle" title="Switch between Dark and Light theme">
+          <i class="fa-solid fa-sun"></i>
+          <span>Light</span>
+        </button>
         <button id="open-plans-btn" type="button" class="btn btn-outline" title="Plan & track your saved itineraries">
           <i class="fa-solid fa-calendar-check"></i>
           <span>Track Plans</span>
@@ -445,6 +449,6 @@
   <script src="https://unpkg.com/leaflet.fullscreen@2.4.0/Control.FullScreen.js"></script>
 
   <!-- App Logic -->
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=20261227"></script>
 </body>
 </html>

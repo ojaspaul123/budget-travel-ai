@@ -115,12 +115,43 @@ const planSavedTourBtn = document.getElementById("plan-saved-tour-btn");
 
 // --- Initialization ---
 document.addEventListener("DOMContentLoaded", () => {
+  initTheme();
   initEventListeners();
   initAuth();
   initItineraries();
   updateSavedBadge();
   renderSavedPlaces();
 });
+
+// --- Dark / Light Theme Toggle ---
+const THEME_STORAGE_KEY = "bt_theme";
+
+function applyTheme(theme) {
+  const normalized = theme === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", normalized);
+  const btn = document.getElementById("theme-toggle-btn");
+  if (btn) {
+    btn.innerHTML =
+      normalized === "light"
+        ? '<i class="fa-solid fa-moon"></i><span>Dark</span>'
+        : '<i class="fa-solid fa-sun"></i><span>Light</span>';
+  }
+}
+
+function initTheme() {
+  const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "dark";
+  applyTheme(savedTheme);
+
+  const btn = document.getElementById("theme-toggle-btn");
+  if (btn) {
+    btn.addEventListener("click", () => {
+      const current = document.documentElement.getAttribute("data-theme") || "dark";
+      const next = current === "dark" ? "light" : "dark";
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+      applyTheme(next);
+    });
+  }
+}
 
 // --- Event Listeners ---
 function initEventListeners() {

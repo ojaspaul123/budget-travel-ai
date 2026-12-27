@@ -38,6 +38,25 @@
   --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+[data-theme="light"] {
+  --bg-primary: #f1f5f9;
+  --bg-secondary: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f8fafc;
+  --bg-input: #f8fafc;
+
+  --border-color: rgba(15, 23, 42, 0.12);
+  --border-focus: #0d9488;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 6px 16px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 12px 28px -5px rgba(15, 23, 42, 0.12);
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -51,6 +70,7 @@ body {
   line-height: 1.5;
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 /* =========================================================
@@ -1708,5 +1728,124 @@ input[type="range"] {
   .itin-custom-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.btn-theme-toggle {
+  padding: 0.48rem 0.85rem;
+  font-size: 0.85rem;
+}
+
+/* Light Theme Component Overrides */
+[data-theme="light"] .navbar {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+[data-theme="light"] .hero-section {
+  background: linear-gradient(135deg, #ffffff 0%, #e0f2fe 55%, #ccfbf1 100%);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+}
+
+[data-theme="light"] .hero-subtitle {
+  color: #334155;
+}
+
+[data-theme="light"] .pill-btn {
+  background: rgba(15, 23, 42, 0.05);
+  color: #334155;
+}
+
+[data-theme="light"] .ai-concierge-card {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(240, 253, 250, 0.95) 100%);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .ai-header-title {
+  background: linear-gradient(135deg, #6d28d9, #0284c7, #0d9488);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+[data-theme="light"] .ai-tag-live {
+  background: rgba(139, 92, 246, 0.12);
+  color: #5b21b6;
+}
+
+[data-theme="light"] .card-ai-reason {
+  background: rgba(241, 245, 249, 0.9);
+  color: #334155;
+}
+
+[data-theme="light"] .auth-modal,
+[data-theme="light"] .itinerary-modal {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.15);
+  color: #0f172a;
+}
+
+[data-theme="light"] .auth-modal-header h3,
+[data-theme="light"] .itin-stop-name,
+[data-theme="light"] .tracked-plan-card h4 {
+  color: #0f172a !important;
+}
+
+[data-theme="light"] .auth-modal-subtitle,
+[data-theme="light"] .itin-stop-meta,
+[data-theme="light"] .itin-custom-title {
+  color: #475569;
+}
+
+[data-theme="light"] .auth-tabs {
+  background: #e2e8f0;
+}
+
+[data-theme="light"] .auth-tab {
+  color: #475569;
+}
+
+[data-theme="light"] .itin-stop-row,
+[data-theme="light"] .tracked-plan-card,
+[data-theme="light"] .itin-custom-add-box {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .itin-alt-select {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.2);
+}
+
+[data-theme="light"] .itin-reminders-bar {
+  background: rgba(20, 184, 166, 0.1);
+  color: #0f766e;
+}
+
+[data-theme="light"] .itin-rem-pill {
+  background: #ffffff;
+  color: #0f766e;
+}
+
+[data-theme="light"] .tracked-stop-check {
+  color: #1e293b;
+}
+
+[data-theme="light"] .user-pill {
+  background: rgba(20, 184, 166, 0.12);
+  color: #0f172a;
+}
+
+[data-theme="light"] .btn-logout {
+  background: #ffffff;
+  color: #334155;
+}
+
+[data-theme="light"] .fallback-banner {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b;
+}
+
+[data-theme="light"] .fallback-banner-close {
+  color: #92400e;
 }
 
