@@ -19,9 +19,17 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.fullscreen@2.4.0/Control.FullScreen.css" />
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="/static/style.css?v=20261227b" />
+  <link rel="stylesheet" href="/static/style.css?v=20261227f" />
 </head>
 <body>
+  <!-- Live Motion Ambient Background (Dark Mode Only) -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+    <div class="ambient-grid"></div>
+    <canvas id="ambient-particles"></canvas>
+  </div>
 
   <!-- Top Navigation Header -->
   <header class="navbar">
@@ -449,6 +457,6 @@
   <script src="https://unpkg.com/leaflet.fullscreen@2.4.0/Control.FullScreen.js"></script>
 
   <!-- App Logic -->
-  <script src="/static/app.js?v=20261227"></script>
+  <script src="/static/app.js?v=20261227d"></script>
 </body>
 </html>
