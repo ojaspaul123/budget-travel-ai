@@ -1745,12 +1745,78 @@ input[type="range"] {
   border: 1px solid rgba(15, 23, 42, 0.1);
 }
 
+[data-theme="light"] .hero-title {
+  color: #0f172a;
+}
+
 [data-theme="light"] .hero-subtitle {
   color: #334155;
 }
 
 [data-theme="light"] .pill-btn {
+  background: rgba(15, 23, 42, 0.06);
+  color: #1e293b;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .ai-summary-text {
+  color: #1e293b;
+}
+
+[data-theme="light"] .ai-vibe-bar {
+  border-top-color: rgba(15, 23, 42, 0.1);
+}
+
+[data-theme="light"] .vibe-pill {
   background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #334155;
+}
+
+[data-theme="light"] .vibe-pill:hover {
+  background: rgba(124, 58, 237, 0.12);
+  color: #5b21b6;
+}
+
+[data-theme="light"] .vibe-pill.active {
+  color: #ffffff;
+}
+
+[data-theme="light"] .badge-ai {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.14), rgba(13, 148, 136, 0.14));
+  color: #5b21b6;
+}
+
+[data-theme="light"] .route-title {
+  color: #0f766e;
+}
+
+[data-theme="light"] .itin-empty-box {
+  color: #334155;
+}
+
+[data-theme="light"] .itin-stop-time {
+  color: #0284c7;
+}
+
+[data-theme="light"] .tracked-plan-date {
+  color: #0f766e;
+}
+
+[data-theme="light"] .itin-status-msg,
+[data-theme="light"] .auth-success {
+  background: #dcfce7;
+  border-color: #22c55e;
+  color: #166534;
+}
+
+[data-theme="light"] .auth-error {
+  background: #fee2e2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+
+[data-theme="light"] .btn-close {
   color: #334155;
 }
 
