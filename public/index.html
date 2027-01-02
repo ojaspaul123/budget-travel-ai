@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.fullscreen@2.4.0/Control.FullScreen.css" />
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="/static/style.css?v=20261227f" />
+  <link rel="stylesheet" href="/static/style.css?v=20270102" />
 </head>
 <body>
   <!-- Live Motion Ambient Background (Dark Mode Only) -->
@@ -39,23 +39,39 @@
         <span class="brand-name">Budget Travel <span class="gradient-text">AI</span></span>
       </div>
       <div class="nav-actions">
+        <select id="lang-select" class="lang-select" title="Select Language" aria-label="Language">
+          <option value="en">🌐 EN</option>
+          <option value="hi">🇮🇳 हिन्दी</option>
+          <option value="bn">🇮🇳 বাংলা</option>
+          <option value="or">🇮🇳 ଓଡ଼ିଆ</option>
+          <option value="te">🇮🇳 తెలుగు</option>
+          <option value="ta">🇮🇳 தமிழ்</option>
+          <option value="ml">🇮🇳 മലയാളം</option>
+          <option value="kn">🇮🇳 ಕನ್ನಡ</option>
+          <option value="as">🇮🇳 অসমীয়া</option>
+          <option value="gu">🇮🇳 ગુજરાતી</option>
+          <option value="mr">🇮🇳 मराठी</option>
+          <option value="bho">🇮🇳 बिहारी (भोजपुरी)</option>
+          <option value="es">🇪🇸 ES</option>
+          <option value="fr">🇫🇷 FR</option>
+        </select>
         <button id="theme-toggle-btn" type="button" class="btn btn-outline btn-theme-toggle" title="Switch between Dark and Light theme">
           <i class="fa-solid fa-sun"></i>
           <span>Light</span>
         </button>
         <button id="open-plans-btn" type="button" class="btn btn-outline" title="Plan & track your saved itineraries">
           <i class="fa-solid fa-calendar-check"></i>
-          <span>Track Plans</span>
+          <span data-i18n="nav_track_plans">Track Plans</span>
           <span id="plans-count-badge" class="badge-count">0</span>
         </button>
         <button id="open-saved-btn" class="btn btn-outline" title="View saved places">
           <i class="fa-solid fa-heart"></i>
-          <span>Saved Spots</span>
+          <span data-i18n="nav_saved_spots">Saved Spots</span>
           <span id="saved-count-badge" class="badge-count">0</span>
         </button>
         <button id="auth-open-btn" type="button" class="btn btn-primary btn-nav-auth" title="Sign in to sync your Trip Bucket List">
           <i class="fa-solid fa-user"></i>
-          <span>Sign In</span>
+          <span data-i18n="nav_sign_in">Sign In</span>
         </button>
         <div id="user-pill" class="user-pill hidden">
           <span class="user-avatar-dot"><i class="fa-solid fa-cloud-check"></i></span>
@@ -74,8 +90,8 @@
     <!-- Hero Banner -->
     <section class="hero-section">
       <div class="hero-content">
-        <h1 class="hero-title">Find High-Rated, <span class="gradient-text">Budget-Friendly</span> Places</h1>
-        <p class="hero-subtitle">Smart AI budget filtering near any location with interactive satellite maps and direct navigation.</p>
+        <h1 class="hero-title" data-i18n="hero_title">Find High-Rated, <span class="gradient-text">Budget-Friendly</span> Places</h1>
+        <p class="hero-subtitle" data-i18n="hero_subtitle">Smart AI budget filtering near any location with interactive satellite maps and direct navigation.</p>
       </div>
     </section>
 
@@ -85,9 +101,9 @@
         
         <!-- Step 1: Location -->
         <div class="form-group location-group">
-          <label for="location-input"><i class="fa-solid fa-location-dot"></i> Location</label>
+          <label for="location-input"><i class="fa-solid fa-location-dot"></i> <span data-i18n="label_location">Location</span></label>
           <div class="input-with-action">
-            <input type="text" id="location-input" placeholder="Type city, landmark or neighborhood (e.g. Patia Bhubaneswar, Paris)..." autocomplete="off" required />
+            <input type="text" id="location-input" data-i18n-placeholder="ph_location" placeholder="Type city, landmark or neighborhood (e.g. Patia Bhubaneswar, Paris)..." autocomplete="off" required />
             <button type="button" id="gps-btn" class="btn-icon" title="Use My Current GPS Location">
               <i class="fa-solid fa-crosshairs"></i>
             </button>
@@ -98,8 +114,8 @@
 
         <!-- Step 2: What are you looking for? -->
         <div class="form-group query-group">
-          <label for="query-input"><i class="fa-solid fa-magnifying-glass"></i> What are you looking for?</label>
-          <input type="text" id="query-input" value="restaurant" placeholder="e.g. restaurant, cafes, street food, budget stays" required />
+          <label for="query-input"><i class="fa-solid fa-magnifying-glass"></i> <span data-i18n="label_query">What are you looking for?</span></label>
+          <input type="text" id="query-input" value="restaurant" data-i18n-placeholder="ph_query" placeholder="e.g. restaurant, cafes, street food, budget stays" required />
           <!-- Quick query preset pills -->
           <div class="preset-pills">
             <button type="button" class="pill-btn" data-query="restaurant">🍴 Food</button>
@@ -112,7 +128,7 @@
 
         <!-- Step 3: Budget Tier -->
         <div class="form-group budget-group">
-          <label for="budget-select"><i class="fa-solid fa-wallet"></i> Max Budget Tier</label>
+          <label for="budget-select"><i class="fa-solid fa-wallet"></i> <span data-i18n="label_budget">Max Budget Tier</span></label>
           <select id="budget-select">
             <option value="0">🆓 Free Only</option>
             <option value="1">💲 Inexpensive (Budget)</option>
@@ -125,7 +141,7 @@
         <!-- Step 4: Search Radius in KM -->
         <div class="form-group radius-group">
           <div class="radius-header">
-            <label for="radius-slider"><i class="fa-solid fa-arrows-to-dot"></i> Search Radius</label>
+            <label for="radius-slider"><i class="fa-solid fa-arrows-to-dot"></i> <span data-i18n="label_radius">Search Radius</span></label>
             <span id="radius-val" class="radius-badge">5.0 km</span>
           </div>
           <input type="range" id="radius-slider" min="0.5" max="25.0" step="0.5" value="5.0" />
@@ -135,11 +151,11 @@
         <div class="form-group submit-group submit-actions-row">
           <button type="submit" id="search-btn" class="btn btn-primary">
             <i class="fa-solid fa-sparkles"></i>
-            <span>Explore Budget Places</span>
+            <span data-i18n="btn_explore">Explore Budget Places</span>
           </button>
           <button type="button" id="generate-day-plan-btn" class="btn btn-secondary" title="Auto-build a full time-slotted day itinerary with calendar & email reminders">
             <i class="fa-solid fa-calendar-plus"></i>
-            <span>Plan Full Day</span>
+            <span data-i18n="btn_plan_day">Plan Full Day</span>
           </button>
         </div>
       </form>
@@ -151,19 +167,19 @@
       <!-- Metrics & Analytics Strip -->
       <div class="analytics-strip">
         <div class="metric-card">
-          <span class="metric-label">🎯 Total Matches</span>
+          <span class="metric-label" data-i18n="stat_total">🎯 Total Matches</span>
           <span id="stat-total" class="metric-value">0</span>
         </div>
         <div class="metric-card">
-          <span class="metric-label">⭐ Avg Rating</span>
+          <span class="metric-label" data-i18n="stat_rating">⭐ Avg Rating</span>
           <span id="stat-rating" class="metric-value">0.0</span>
         </div>
         <div class="metric-card">
-          <span class="metric-label">🏷️ Inexpensive / Free</span>
+          <span class="metric-label" data-i18n="stat_cheap">🏷️ Inexpensive / Free</span>
           <span id="stat-cheap" class="metric-value">0</span>
         </div>
         <div class="metric-card">
-          <span class="metric-label">💲💲 Moderate</span>
+          <span class="metric-label" data-i18n="stat_moderate">💲💲 Moderate</span>
           <span id="stat-moderate" class="metric-value">0</span>
         </div>
       </div>
@@ -182,7 +198,7 @@
         <div class="ai-concierge-header">
           <div class="ai-badge-header">
             <span class="ai-icon-sparkle">✨</span>
-            <span class="ai-header-title">AI Budget Concierge Recommendations</span>
+            <span class="ai-header-title" data-i18n="ai_title">AI Budget Concierge Recommendations</span>
           </div>
           <span class="ai-tag-live">Smart AI Insights</span>
         </div>
@@ -209,7 +225,7 @@
         <div class="map-container-wrapper">
           <div class="map-header">
             <div class="map-header-left">
-              <h3><i class="fa-solid fa-map-location-dot"></i> Map & Route Navigator</h3>
+              <h3><i class="fa-solid fa-map-location-dot"></i> <span data-i18n="map_title">Map & Route Navigator</span></h3>
             </div>
             
             <!-- Map Controls: Tiles & Walking Overlay -->
@@ -263,13 +279,13 @@
           <!-- Secondary Filter Toolbar -->
           <div class="filter-toolbar">
             <div class="filter-item">
-              <label for="category-filter"><i class="fa-solid fa-tag"></i> Category:</label>
+              <label for="category-filter"><i class="fa-solid fa-tag"></i> <span data-i18n="filter_cat">Category:</span></label>
               <select id="category-filter">
                 <option value="all">All Categories</option>
               </select>
             </div>
             <div class="filter-item">
-              <label for="sort-select"><i class="fa-solid fa-arrow-down-wide-short"></i> Sort by:</label>
+              <label for="sort-select"><i class="fa-solid fa-arrow-down-wide-short"></i> <span data-i18n="filter_sort">Sort by:</span></label>
               <select id="sort-select">
                 <option value="rating">Highest Rated ⭐</option>
                 <option value="reviews">Most Reviewed 👥</option>
@@ -279,7 +295,7 @@
             <div class="filter-item checkbox-item">
               <label>
                 <input type="checkbox" id="open-now-checkbox" />
-                <span>🟢 Open Now</span>
+                <span data-i18n="filter_open">🟢 Open Now</span>
               </label>
             </div>
             <div class="filter-item tour-action-item">
@@ -314,7 +330,7 @@
   <!-- Saved Places Drawer -->
   <div id="saved-drawer" class="drawer">
     <div class="drawer-header">
-      <h3><i class="fa-solid fa-heart"></i> Saved Trip Bucket List</h3>
+      <h3><i class="fa-solid fa-heart"></i> <span data-i18n="drawer_title">Saved Trip Bucket List</span></h3>
       <button id="close-saved-btn" class="btn-close">&times;</button>
     </div>
     <div class="drawer-body">
@@ -457,6 +473,6 @@
   <script src="https://unpkg.com/leaflet.fullscreen@2.4.0/Control.FullScreen.js"></script>
 
   <!-- App Logic -->
-  <script src="/static/app.js?v=20261227d"></script>
+  <script src="/static/app.js?v=20270102b"></script>
 </body>
 </html>

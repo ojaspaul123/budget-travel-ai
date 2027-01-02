@@ -123,65 +123,66 @@ def test_save_itinerary_schedules_36h_12h_4h_reminders_and_tracks_progress():
     from app.services.user_store import DB_PATH
 
     email = f"planner_{uuid.uuid4().hex[:8]}@example.com"
-    reg = client.post(
-        "/api/auth/register",
-        json={"name": "Trip Planner", "email": email, "password": "password123"},
-    )
-    assert reg.status_code == 201
-    conn = sqlite3.connect(DB_PATH)
-    verify_token = conn.execute("SELECT verification_token FROM users WHERE email = ?", (email,)).fetchone()[0]
-    conn.close()
-    assert client.get(f"/api/auth/verify?token={verify_token}").status_code == 200
+    with patch("app.services.email_service._dispatch_email", return_value={"sent": False, "status": "simulated", "detail": "mocked", "subject": "mock"}):
+        reg = client.post(
+            "/api/auth/register",
+            json={"name": "Trip Planner", "email": email, "password": "password123"},
+        )
+        assert reg.status_code == 201
+        conn = sqlite3.connect(DB_PATH)
+        verify_token = conn.execute("SELECT verification_token FROM users WHERE email = ?", (email,)).fetchone()[0]
+        conn.close()
+        assert client.get(f"/api/auth/verify?token={verify_token}").status_code == 200
 
-    login = client.post("/api/auth/login", json={"email": email, "password": "password123"})
-    token = login.json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
+        login = client.post("/api/auth/login", json={"email": email, "password": "password123"})
+        token = login.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
 
-    # Schedule trip 3 days from now so all 3 reminders (36h, 12h, 4h) are in the future
-    future_dt = datetime.now() + timedelta(days=3)
-    trip_date = future_dt.strftime("%Y-%m-%d")
-    start_time = "09:00"
+        # Schedule trip 3 days from now so all 3 reminders (36h, 12h, 4h) are in the future
+        future_dt = datetime.now() + timedelta(days=3)
+        trip_date = future_dt.strftime("%Y-%m-%d")
+        start_time = "09:00"
 
-    save_resp = client.post(
-        "/api/itineraries",
-        json={
-            "title": "Bhubaneswar Day Trip",
-            "location_name": "Patia",
-            "trip_date": trip_date,
-            "start_time": start_time,
-            "stops": [
-                {"step": 1, "time_slot": "09:00 AM - 10:00 AM", "name": "Morning Cafe"},
-                {"step": 2, "time_slot": "10:15 AM - 12:15 PM", "name": "Museum"},
-            ],
-            "completed_stops": [],
-        },
-        headers=headers,
-    )
-    assert save_resp.status_code == 201
-    save_body = save_resp.json()
-    assert save_body["confirmation_email"]["status"] in ("simulated", "sent")
-    plan = save_body["itinerary"]
-    assert len(plan["reminders"]) == 3
-    hours = sorted([r["hours_before"] for r in plan["reminders"]], reverse=True)
-    assert hours == [36, 12, 4]
-    assert all(r["status"] == "scheduled" for r in plan["reminders"])
-    assert all(r["email"] == email for r in plan["reminders"])
+        save_resp = client.post(
+            "/api/itineraries",
+            json={
+                "title": "Bhubaneswar Day Trip",
+                "location_name": "Patia",
+                "trip_date": trip_date,
+                "start_time": start_time,
+                "stops": [
+                    {"step": 1, "time_slot": "09:00 AM - 10:00 AM", "name": "Morning Cafe"},
+                    {"step": 2, "time_slot": "10:15 AM - 12:15 PM", "name": "Museum"},
+                ],
+                "completed_stops": [],
+            },
+            headers=headers,
+        )
+        assert save_resp.status_code == 201
+        save_body = save_resp.json()
+        assert save_body["confirmation_email"]["status"] in ("simulated", "sent")
+        plan = save_body["itinerary"]
+        assert len(plan["reminders"]) == 3
+        hours = sorted([r["hours_before"] for r in plan["reminders"]], reverse=True)
+        assert hours == [36, 12, 4]
+        assert all(r["status"] == "scheduled" for r in plan["reminders"])
+        assert all(r["email"] == email for r in plan["reminders"])
 
-    # Update stop tracking progress
-    prog_resp = client.patch(
-        f"/api/itineraries/{plan['id']}/progress",
-        json={"completed_stops": [1]},
-        headers=headers,
-    )
-    assert prog_resp.status_code == 200
-    assert prog_resp.json()["completed_stops"] == [1]
+        # Update stop tracking progress
+        prog_resp = client.patch(
+            f"/api/itineraries/{plan['id']}/progress",
+            json={"completed_stops": [1]},
+            headers=headers,
+        )
+        assert prog_resp.status_code == 200
+        assert prog_resp.json()["completed_stops"] == [1]
 
-    # Trigger test reminder (simulated when SMTP is not set in local dev)
-    rem_resp = client.post(f"/api/itineraries/{plan['id']}/test-reminder", headers=headers)
-    assert rem_resp.status_code == 200
-    assert rem_resp.json()["status"] in ("simulated", "sent")
+        # Trigger test reminder (mocked in unit tests)
+        rem_resp = client.post(f"/api/itineraries/{plan['id']}/test-reminder", headers=headers)
+        assert rem_resp.status_code == 200
+        assert rem_resp.json()["status"] in ("simulated", "sent")
 
-    # Verify due reminder query picks up 36h reminder when simulated future time crosses remind_at
-    future_check_ts = plan["trip_timestamp"] - (35 * 3600)
-    due = get_due_reminders(now_ts=future_check_ts)
-    assert any(d["itinerary_id"] == plan["id"] and d["hours_before"] == 36 for d in due)
+        # Verify due reminder query picks up 36h reminder when simulated future time crosses remind_at
+        future_check_ts = plan["trip_timestamp"] - (35 * 3600)
+        due = get_due_reminders(now_ts=future_check_ts)
+        assert any(d["itinerary_id"] == plan["id"] and d["hours_before"] == 36 for d in due)

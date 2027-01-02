@@ -102,14 +102,16 @@ search_cache = TTLCache(maxsize=1000, default_ttl=7200)
 # Geocode cache: 24-hour TTL (86400s) since coordinates are permanent
 geocode_cache = TTLCache(maxsize=2000, default_ttl=86400)
 
-def make_search_cache_key(query: str, lat: float, lng: float, radius: int, budget: int) -> str:
+def make_search_cache_key(
+    query: str, lat: float, lng: float, radius: int, budget: int, language: str = "en"
+) -> str:
     """
     Rounds lat/lng to 3 decimal places (~100m radius precision)
     so nearby queries share the cached response seamlessly.
     """
     norm_lat = round(lat, 3)
     norm_lng = round(lng, 3)
-    return search_cache._generate_key("search", query, norm_lat, norm_lng, radius, budget)
+    return search_cache._generate_key("search", query, norm_lat, norm_lng, radius, budget, language)
 
 def make_geocode_cache_key(place: str) -> str:
     """Normalize place string for geocode cache."""

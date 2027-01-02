@@ -265,7 +265,7 @@ budget-travel-ai/
 - [x] **User accounts**: JWT authentication (`PBKDF2-SHA256` + `HS256`) with SQLite persistence and cloud bucket-list sync
 - [x] **Full itinerary planning**: Multi-category day planner with drag-and-drop reordering, calendar saving, progress tracking, and 36h/12h/4h email reminders
 - [ ] **Reviews & photos**: Surface a top review snippet or photo per place (requires higher-cost Places API tier)
-- [ ] **Multi-language support**: Localized UI and AI recommendation prompts for international travelers
+- [x] **Multi-language support**: Top-right language selector covering 14 languages (`EN`, `HI`, `BN`, `OR`, `TE`, `TA`, `ML`, `KN`, `AS`, `GU`, `MR`, `BHO`, `ES`, `FR`) with localized UI and AI recommendation summaries
 
 ---
 

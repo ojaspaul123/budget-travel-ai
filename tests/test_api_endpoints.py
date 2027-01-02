@@ -28,3 +28,16 @@ def test_cache_clear_endpoint():
     assert response.json()["status"] == "ok"
     
     assert search_cache.get("test_key") is None
+
+
+def test_ai_recommender_multilanguage_fallback():
+    from app.services.ai_recommender import _heuristic_recommendations
+
+    sample_places = [
+        {"id": "1", "name": "Chai Corner", "category": "Cafe", "rating": 4.7, "user_rating_count": 200, "price_score": 1}
+    ]
+    res_es = _heuristic_recommendations("cafe", sample_places, 1, language="es")
+    assert "lugares económicos" in res_es["ai_summary"]
+
+    res_hi = _heuristic_recommendations("cafe", sample_places, 1, language="hi")
+    assert "किफ़ायती" in res_hi["ai_summary"]

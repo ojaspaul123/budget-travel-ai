@@ -11,3 +11,7 @@ class SearchRequest(BaseModel):
         le=4,
         description="0=free, 1=inexpensive, 2=moderate, 3=expensive, 4=very expensive",
     )
+    language: str = Field(
+        default="en",
+        description="Preferred language code for AI summaries (en, hi, bn, es, fr)",
+    )

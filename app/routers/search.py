@@ -17,6 +17,7 @@ async def search(request: SearchRequest):
         lng=request.lng,
         radius=request.radius,
         budget=request.max_budget_level,
+        language=request.language,
     )
 
     cached_response = search_cache.get(cache_key)
@@ -41,6 +42,7 @@ async def search(request: SearchRequest):
             query=request.query,
             places=ranked,
             budget_level=request.max_budget_level,
+            language=request.language,
         )
 
         response_data = {
@@ -83,6 +85,7 @@ async def search(request: SearchRequest):
                 query=request.query,
                 places=osm_places,
                 budget_level=request.max_budget_level,
+                language=request.language,
             )
             fallback_data = {
                 "count": len(ai_enrichment["enriched_places"]),
